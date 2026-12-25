@@ -21,6 +21,22 @@ const EXPECTED: Array<[query: string, verses: number]> = [
   ['xyz', 0],
 ]
 
+/** Words that the mushaf writes with a hamza without a letter, typed as today. */
+const HAMZA: Array<[query: string, verses: number]> = [
+  ['يستهزئون', 14],
+  ['خاطئون', 1],
+  ['متكئون', 1],
+  ['الصابئون', 1],
+  ['مسئولا', 4],
+  ['يسألونك', 13],
+  ['فاسألوا', 2],
+  ['واسأل', 5],
+  ['أفئدة', 8],
+  ['تيأسوا', 2],
+  ['الرؤيا', 3],
+  ['المشأمة', 2],
+]
+
 const keys = (query: string) => searchQuran(query, Infinity).hits.map((h) => h.verse_key)
 
 test('there are 6,236 verses, in 114 surahs with a name', () => {
@@ -31,7 +47,7 @@ test('there are 6,236 verses, in 114 surahs with a name', () => {
   assert.equal(new Set(SURAHS.map(([name]) => name)).size, 114)
 })
 
-for (const [query, verses] of EXPECTED) {
+for (const [query, verses] of [...EXPECTED, ...HAMZA]) {
   test(`"${query}" is in ${verses} verses`, () => {
     const { total, hits } = searchQuran(query, Infinity)
     assert.equal(total, verses)
@@ -51,6 +67,21 @@ test('diacritics, spaces and a mushaf spelling do not change the result', () => 
   assert.deepEqual(keys('ياأيها الذين آمنوا'), keys('يا أيها الذين آمنوا'))
 })
 
+test('the spelling of today finds the same verses as the mushaf spelling', () => {
+  assert.deepEqual(keys('يستهزئون'), keys('يستهزءون'))
+  assert.deepEqual(keys('مسئولا'), keys('مسؤولا'))
+  assert.deepEqual(keys('يسألونك عن الأهلة'), ['2:189'])
+  assert.deepEqual(keys('فاسألوا أهل الذكر'), ['16:43', '21:7'])
+  assert.deepEqual(keys('ولا تيأسوا من روح الله'), ['12:87'])
+})
+
+test('the spelling of today does not find other words', () => {
+  const exact = (query: string) => searchQuran(query, Infinity).hits.filter((h) => h.strict).map((h) => h.verse_key)
+  assert.ok(exact('يس').includes('36:1'))
+  assert.ok(!exact('يس').includes('12:87'), 'يَا۟يْـَٔسُ is ييأس')
+  assert.ok(!keys('سيئات').includes('67:27'), 'سِيٓـَٔتْ is سيئت')
+})
+
 test('exact words come before partial ones', () => {
   const strict = searchQuran('إبراهيم', Infinity).hits.map((h) => h.strict)
   assert.ok(strict.includes(true) && strict.includes(false))
@@ -58,7 +89,7 @@ test('exact words come before partial ones', () => {
 })
 
 test('highlighting marks whole words and does not change the verse', () => {
-  for (const [query] of EXPECTED) {
+  for (const [query] of [...EXPECTED, ...HAMZA]) {
     for (const { verse_key, text } of searchQuran(query, Infinity).hits) {
       assert.equal(text.replace(/<\/?mark>/g, ''), getVerse(verse_key)?.text, verse_key)
       assert.match(text, /(^| )<mark>[^<]+<\/mark>( |$)/)

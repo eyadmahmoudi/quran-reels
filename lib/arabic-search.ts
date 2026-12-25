@@ -3,7 +3,8 @@
  *
  * Search works word by word. The mushaf writes many words with a small alef
  * (ٱلرَّحْمَـٰنِ) that people type as الرحمن, or as a full alef (ٱلْعَـٰلَمِينَ → العالمين).
- * So every mushaf word is compared in both spellings.
+ * So every mushaf word is compared in both spellings. It is also compared with the
+ * hamza of today: يَسْـَٔلُونَكَ → يسألونك.
  */
 
 import { VERSES } from './verses'
@@ -11,25 +12,41 @@ import { VERSES } from './verses'
 const MARKS = /[\u0610-\u061A\u0640\u064B-\u065F\u06D6-\u06ED\u08D3-\u08FF\u200c-\u200f]/g
 
 const letters = (s: string) => s
-  .replace(/آ|ءا/g, 'ا').replace(/[ٱأإ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+  .replace(/آ|ءا/g, 'ا').replace(/[ٱأإ]/g, 'ا').replace(/ؤ|ئ(?=و)/g, 'و').replace(/ئ/g, 'ي')
   .replace(/ء/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/وو/g, 'و').replace(/يي/g, 'ي')
 
 /** The text without diacritics and stop signs. */
 export const removeMarks = (text: string): string =>
   text.replace(/\u0670/g, 'ا').replace(MARKS, '').replace(/\s+/g, ' ').trim()
 
-/** Two spellings of a mushaf word: small alef written out, or left out. */
+/**
+ * The mushaf often writes a hamza without a letter under it: يَسْـَٔلُونَ, أَفْـِٔدَة, ٱلرُّءْيَا.
+ * Today it has one: يسألون, أفئدة, الرؤيا. The vowels before and after it tell which.
+ * After a long vowel (U+0653) it needs none. An alef that is not read (U+06DF) goes away.
+ */
+const todaySpelling = (word: string): string => word
+  .replace(/ا\u06DF(?=[\u0621-\u064A])/g, '')
+  .replace(/([\u064B-\u0653]*)\u0640?[\u0654\u0655]([\u064B-\u0652]?)|([\u064E-\u0650])ء([\u064B-\u0652]?)/g, (_, ...groups) => {
+    const vowels = groups.slice(0, 4).join('')
+    if (vowels.includes('\u0653')) return ''
+    if (/[\u064D\u0650]/.test(vowels)) return 'ي'
+    return /[\u064C\u064F]/.test(vowels) ? 'و' : 'ا'
+  })
+
+/** The spellings of a mushaf word: as written and as today, with every small alef written out or left out. */
 export function forms(word: string): string[] {
-  const w = word.replace(/و\u0670/g, '\u0670').replace(/ى\u0670/g, 'ى').replace(/\u0640/g, '')
-  const a = letters(w.replace(/\u0670/g, 'ا').replace(MARKS, ''))
-  const b = letters(w.replace(/\u0670/g, '').replace(MARKS, ''))
-  return [...new Set([a, b])].filter(Boolean)
+  const w = word.replace(/و\u0670/g, '\u0670').replace(/ى\u0670/g, 'ى')
+  return [...new Set([w, todaySpelling(w)].flatMap((spelling) => [
+    letters(spelling.replace(/\u0670/g, 'ا').replace(MARKS, '')),
+    letters(spelling.replace(/\u0670/g, '').replace(MARKS, '')),
+  ]))].filter(Boolean)
 }
 
 export const queryWords = (q: string): string[] =>
   letters(q.replace(/\u0670/g, '').replace(MARKS, ''))
     .replace(/(^|\s)يا\s+/g, '$1يا').trim().split(/\s+/).filter(Boolean)
-    .map((w) => w.replace(/^([وفبك]?)الليل/, '$1اليل'))
+    // The mushaf writes both with one letter less: ٱلَّيْلِ, فَسْـَٔلُوٓا۟ (فاسألوا).
+    .map((w) => w.replace(/^([وفبك]?)الليل/, '$1اليل').replace(/^([وف])اسال/, '$1سال'))
 
 /** A real word: its spellings, and its place between the spaces of the text. */
 interface Word {

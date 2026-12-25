@@ -25,12 +25,17 @@ The whole search runs **in the user's browser** using
    These ship as static assets — committed to the repo, served by
    Vercel's CDN.
 
-2. **At query time** (every user, every search): the browser
-   - lazy-loads the same model from Hugging Face Hub on the user's
-     first-ever concept search (~100 MB quantized, cached in IndexedDB
-     by transformers.js — so it's a one-time cost per browser),
-   - lazy-loads `verses.bin` + `verses-meta.json` (~10 MB, cached by
-     the browser's HTTP cache),
+2. **After a click on the download button** in the tab, the browser
+   - downloads the same model from Hugging Face Hub (~135 MB with its
+     vocabulary, kept in the browser cache by transformers.js — so it's a
+     one-time cost per browser),
+   - downloads `verses.bin` + `verses-meta.json` (~12 MB, cached by
+     the browser's HTTP cache).
+
+   Nothing is downloaded when the page opens. The button says the size and
+   a bar shows the progress.
+
+3. **At query time** the browser
    - embeds the query (~50–200 ms),
    - computes cosine similarity against all 6,236 verse vectors
      (~5 ms),
@@ -86,11 +91,9 @@ Otherwise the bin + json live in the repo permanently.
 generated files, or they're being filtered by `.gitignore`. Check
 `git ls-files public/embeddings/`.
 
-**First search hangs forever**: the model is downloading from Hugging
-Face Hub (~100 MB). Watch the browser DevTools Network tab — you
-should see requests to `huggingface.co/.../onnx/...` resolving over
-10–30 seconds depending on bandwidth. After the download lands, the
-model is cached in IndexedDB and future searches start instantly.
+**The progress bar does not move**: watch the browser DevTools Network
+tab — you should see requests to `huggingface.co/.../onnx/...`. After the
+download, the model is in the browser cache and starts in a few seconds.
 
 **Out-of-memory during script**: lower `BATCH_SIZE` in the script (the
 default 16 is conservative; 4 also works for low-RAM machines).
@@ -116,6 +119,6 @@ Client-side instead means:
 - Works offline after the first model download
 - Latency is "model load time on first search, then sub-100 ms forever"
 
-The trade-off is a one-time ~100 MB model download per browser. For an
+The trade-off is a one-time ~150 MB download per browser. For an
 optional power-user feature ("find verses that match a feeling") that's
 acceptable — the user only pays the cost when they actually use it.

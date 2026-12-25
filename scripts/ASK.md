@@ -1,93 +1,45 @@
-# "Ask" tab — chat with the Qur'an
+# The Ask tab
 
-The third search tab is a conversational Q&A. The user types a
-question, a feeling, or pastes a verse fragment; the system answers
-in the same language with relevant verses cited inline.
-
-Examples it handles:
-
-- **Ruling questions** — "حكم شرب الخمر" → the verse(s) on that ruling
-- **Feelings** — "أشعر بالحزن" → comfort verses with brief context
-- **Knowledge questions** — "من هو عدو موسى" → Pharaoh, with the verse
-- **Fragment lookup** — paste a piece of a verse → which verse it is
-- **English versions** — "what does the Qur'an say about gratitude?"
-
-## Architecture
+The user writes a question, a feeling or a part of a verse. The answer comes in
+the same language, with the verses it is based on in cards below it.
 
 ```
-[user types question]
-        ↓
-[client] retrieveCandidates(q)         — hybrid lexical + semantic
-        ↓                                 (re-uses the concept-search
-[top 30 candidate verses]                  embeddings already loaded)
-        ↓
-POST /api/ask  { question, candidates }
-        ↓
-[server] Groq API call                  — Llama 3.3 70B, free tier
-        ↓
-{ answer, cited_verses }
-        ↓
-[client] render answer with [S:V] pills
-       + verse cards beneath
+question (300 characters at most)
+   ↓
+[browser]  if the search model of the concept tab is already loaded:
+           adds the keys of verses with a near meaning (30 at most)
+   ↓  POST /api/ask  { question, verse_keys }
+[server]   1. checks the question, the keys and the limit per IP address
+           2. asks the model for Arabic search terms
+           3. searches the Quran (lib/arabic-search.ts)
+           4. asks the model for the answer, with the 24 best verses
+           5. checks the answer (lib/ask-answer.ts)
+   ↓  { answer, cited_verses }
+[browser]  shows the answer, a warning line and the verse cards
 ```
 
-The LLM is constrained to cite ONLY verses from the candidate list
-(it cannot fabricate verse numbers). The system prompt enforces:
+## What keeps it honest
 
-1. Respond in the same language as the question
-2. Use only the provided candidate verses
-3. Cite with `[surah:verse]` notation
-4. Pick the 1-4 most relevant verses, not all of them
-5. Quote at least one cited verse in full
-6. Match tone to query type (warm for feelings, brisk for rulings)
+- The browser can only send verse **keys**. The text always comes from
+  `public/embeddings/verses-meta.json`, on the server.
+- The model may not write the text of a verse. Long quotes in its answer are
+  removed, and the cards show our own text.
+- Citations of verses that the model did not receive are removed.
+- Under every answer: «إجابة آلية قد تخطئ، راجع أهل العلم في الأحكام».
 
-## Setup (one env var, ~2 minutes)
+## Setup
 
-The Ask tab requires a free Groq API key — Groq is the fastest free
-LLM service available, no payment needed.
+`GROQ_API_KEY` is needed. `GROQ_MODEL` is optional (default
+`openai/gpt-oss-120b`). See the [README](../README.md). Redeploy after a change.
 
-1. Sign up at https://console.groq.com (free, no credit card)
-2. Create an API key in the dashboard
-3. Add `GROQ_API_KEY` to your environment:
-   - **Vercel:** Project → Settings → Environment Variables
-   - **Local dev:** add `GROQ_API_KEY=...` to `.env.local`
-4. Redeploy
+The default model thinks before it answers. `lib/groq.ts` asks for little
+reasoning, keeps it out of the answer, and leaves enough tokens for both.
 
-Free tier limits: **30 requests/minute, 14,400 requests/day** — way
-more than a personal app needs.
+One question uses about 6,000 tokens. Look at the limits page of your Groq
+account: with a limit of 8,000 tokens per minute, about one question per minute
+works. Users then see "الخدمة مشغولة الآن".
 
-## Why Groq specifically
+## When something fails
 
-- **Free** — no payment, no credit card, just a sign-up
-- **Fast** — 100-500 tokens/sec, answers stream back in <2 seconds
-- **Llama 3.3 70B** — great Arabic + English understanding, knows
-  the Quran context well enough to answer "who built the Ka'ba"
-  correctly given the right verses to choose from
-- **OpenAI-compatible API** — trivial to swap if Groq ever changes
-  pricing (just change the URL + model name)
-
-## Quality limits
-
-- The LLM only sees the 30 verses returned by retrieval. If the
-  retriever fails to find the right verse for a question, the LLM
-  can't recover. Improvement comes from a stronger embedding model
-  (`multilingual-e5-base` upgrade is queued separately) and from
-  smart query reformulation.
-
-- For very narrow rulings (e.g. specific fiqh details), the answer
-  will only be as good as the verse retrieval — the LLM is
-  instructed not to rely on its own training data outside the
-  candidate list, to avoid making up references.
-
-- Per-request latency: ~1-3s typical (Groq is fast). The retrieval
-  step is ~50ms once the embeddings are warm.
-
-## Failure modes (graceful)
-
-- **No GROQ_API_KEY** → tab shows red error: "GROQ_API_KEY is not
-  configured on the server. Add it to your Vercel environment
-  variables — get a free key at https://console.groq.com"
-- **Groq rate limit hit** → 502 with the upstream message; retry
-  in a minute
-- **Empty retrieval** → "No candidate verses retrieved — try
-  rephrasing the question."
+Users only see a short message in Arabic. The details are in the Vercel logs,
+after `[ask]`.

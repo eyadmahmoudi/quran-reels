@@ -1,346 +1,185 @@
 /**
- * Client-side semantic / concept search for Quran verses.
+ * Search by meaning, in the browser.
  *
- * Hybrid: combines two signals so the user gets both direct text
- * matches AND meaning-based matches in the same result list.
+ * Two lists are joined: verses that contain the words (from /api/search), then
+ * verses with a near meaning. For the second list, a language model turns the
+ * query into a vector, which is compared with the vectors of all verses.
  *
- *   1. LEXICAL — calls the existing `/api/search` endpoint with the
- *      raw query. Anything containing the query word verbatim wins
- *      and is ranked first. (Catches user expectation of "I typed
- *      الحزن so I should see verses with that word".)
- *
- *   2. SEMANTIC — embeds the query in the browser using transformers.js
- *      (model: Xenova/multilingual-e5-base, 768-dim, multilingual,
- *      retrieval-tuned), computes cosine similarity against
- *      pre-computed verse embeddings shipped at /embeddings/, and
- *      returns the top conceptually-related verses. (Catches
- *      "patience" → 70:5, "I'm sad" → comfort verses, etc.)
- *
- * Lexical hits are de-duplicated against the semantic list and shown
- * first; remaining slots are filled with semantic matches.
- *
- * No server, no API key, no recurring cost. The embedding model is
- * downloaded once per browser from Hugging Face Hub and cached in
- * IndexedDB by transformers.js for all future visits.
+ * The model is big. It is only downloaded when the user asks for it, with
+ * loadConceptSearch(). The browser keeps it for the next visits.
  */
 
-// MUST match MODEL_NAME in scripts/generate-embeddings.mjs. The
-// vectors shipped in public/embeddings/verses.bin were produced by
-// this exact model — embedding queries with a different one would
-// land in a different vector space and produce garbage matches.
+import { searchAyahs } from './quran-api'
+
+// MUST match MODEL_NAME in scripts/generate-embeddings.mjs: the vectors in
+// verses.bin were made by this model and mean nothing to another one.
 const MODEL_NAME = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2'
+
+/** Model 118 MB + its vocabulary 17 MB + verse vectors 10 MB + texts 2 MB. */
+const DOWNLOAD_BYTES = 118_308_126 + 17_082_913 + 9_578_496 + 2_416_332
+/** Shown to the user. Includes the program that runs the model (about 5 MB). */
+export const DOWNLOAD_MB = 150
 
 export interface ConceptSearchResult {
   verse_key: string
-  text: string         // Arabic Uthmani (may include <mark> highlights for lexical hits)
-  translation: string  // English (Saheeh International)
-  score: number        // 0–1 — exact lexical hits = 1.0, semantic = cosine
+  /** Can contain <mark> tags. */
+  text: string
+  translation: string
+  /** 1 for verses that contain the words, else the similarity (0–1). */
+  score: number
   matched: 'lexical' | 'semantic'
 }
 
-export type ConceptSearchStatus =
-  | 'loading-model'
-  | 'loading-embeddings'
-  | 'embedding-query'
-  | 'searching'
-
-export interface VerseMeta { vk: string; ar: string; tr: string }
-
-interface MetaFile {
-  model: string
+interface Meta {
   dimensions: number
-  normalized: boolean
   count: number
-  verses: VerseMeta[]
+  verses: Array<{ vk: string; ar: string; tr: string }>
 }
 
-interface DataCache {
-  meta: MetaFile
+type Extractor = (
+  text: string,
+  options: { pooling: 'mean'; normalize: boolean },
+) => Promise<{ data: Float32Array }>
+
+interface Engine {
+  extract: Extractor
+  meta: Meta
   vectors: Float32Array
-  byKey: Map<string, VerseMeta>
+  translations: Map<string, string>
 }
 
-let extractorPromise: Promise<unknown> | null = null
-let dataPromise: Promise<DataCache> | null = null
+let engine: Engine | null = null
+let loading: Promise<Engine> | null = null
+let listeners: Array<(percent: number) => void> = []
 
-function getExtractor() {
-  if (extractorPromise) return extractorPromise
-  extractorPromise = (async () => {
-    const tfjs = await import('@huggingface/transformers')
-    return tfjs.pipeline('feature-extraction', MODEL_NAME, {
-      // q8 (8-bit quantized) is ~4× smaller than fp32 with negligible
-      // quality loss for sentence-similarity at this scale.
-      dtype: 'q8',
-    })
-  })()
-  return extractorPromise
-}
+export const isConceptSearchReady = () => engine !== null
 
-function getData(): Promise<DataCache> {
-  if (dataPromise) return dataPromise
-  dataPromise = (async () => {
-    const [metaRes, binRes] = await Promise.all([
-      fetch('/embeddings/verses-meta.json'),
-      fetch('/embeddings/verses.bin'),
-    ])
-    if (!metaRes.ok) throw new Error('verses-meta.json not found')
-    if (!binRes.ok) throw new Error('verses.bin not found')
-    const meta = (await metaRes.json()) as MetaFile
-    const buf = await binRes.arrayBuffer()
-    const vectors = new Float32Array(buf)
-    const expected = meta.count * meta.dimensions
-    if (vectors.length !== expected) {
-      throw new Error(
-        `verses.bin has ${vectors.length} floats; meta says ${expected} ` +
-          `(count=${meta.count} × dim=${meta.dimensions}). Regenerate.`,
-      )
-    }
-    const byKey = new Map<string, VerseMeta>()
-    for (const v of meta.verses) byKey.set(v.vk, v)
-    return { meta, vectors, byKey }
-  })()
-  return dataPromise.catch((e) => {
-    dataPromise = null
-    throw e
-  })
-}
-
-interface LexicalHit {
-  verse_key: string
-  text: string  // includes <mark> tags
-  strict?: boolean
-}
-
-/**
- * Build a small set of Arabic morphological variants of the query so
- * that — for example — typing "الحزن" also finds verses containing
- * "حزن", "تحزن", "يحزن", "حزين" etc. via the existing /api/search
- * substring matcher. This is a poor-man's stemmer (no full
- * morphological analyzer) but covers the most common Arabic clitic
- * prefixes the user will accidentally include in a query.
- *
- * Returns the original query first, then deduped variants.
- */
-function arabicQueryVariants(q: string): string[] {
-  const out: string[] = [q]
-  // Strip definite article and common conjunction/preposition prefixes
-  // one at a time, in order of how much they shorten the stem. We
-  // bail out once the remainder is too short to be meaningful.
-  const PREFIXES = ['وال', 'فال', 'بال', 'لل', 'ال', 'و', 'ف', 'ب', 'ل', 'ك', 'س']
-  for (const p of PREFIXES) {
-    if (q.startsWith(p) && q.length - p.length >= 3) {
-      const stripped = q.slice(p.length)
-      if (!out.includes(stripped)) out.push(stripped)
-    }
-  }
-  return out
-}
-
-async function fetchLexical(query: string): Promise<LexicalHit[]> {
-  const variants = arabicQueryVariants(query.trim())
-  const seen = new Set<string>()
-  const merged: LexicalHit[] = []
-  // Run all variant queries in parallel and merge — original-query
-  // hits keep their natural order at the front (the variants come
-  // from a stripped form, which is broader and noisier).
-  const results = await Promise.all(
-    variants.map(async (v) => {
-      try {
-        const r = await fetch(`/api/search?q=${encodeURIComponent(v)}`)
-        if (!r.ok) return [] as LexicalHit[]
-        const j = await r.json()
-        return (j.results || []) as LexicalHit[]
-      } catch {
-        return [] as LexicalHit[]
-      }
-    }),
-  )
-  for (const list of results) {
-    for (const hit of list) {
-      if (seen.has(hit.verse_key)) continue
-      seen.add(hit.verse_key)
-      merged.push(hit)
-    }
-  }
-  return merged
-}
-
-export function preloadConceptSearch() {
-  if (typeof window === 'undefined') return
-  getData().catch(() => {})
-  getExtractor().catch(() => {})
-}
-
-/**
- * Look up a single verse's metadata (Arabic + translation) by its
- * verse_key. Used by the Ask tab to enrich verses that came back from
- * server-side lexical expansion without translations attached.
- *
- * Triggers the embeddings/meta load if it hasn't happened yet.
- */
-export async function lookupVerseMeta(verseKey: string): Promise<VerseMeta | null> {
+/** True when an earlier visit already downloaded the model. */
+export async function isModelOnDevice(): Promise<boolean> {
   try {
-    const data = await getData()
-    return data.byKey.get(verseKey) ?? null
+    const cache = await caches.open('transformers-cache')
+    return (await cache.keys()).some((r) => r.url.includes(MODEL_NAME) && r.url.includes('.onnx'))
   } catch {
-    return null
+    return false
   }
 }
 
-/**
- * Retrieve the top-N candidate verses for a query using the same
- * hybrid algorithm searchByConcept uses, but returns the full verse
- * meta (verse_key + Arabic + translation) without the result-shape
- * decoration. Used by lib/ask.ts to build the LLM context.
- */
-export async function retrieveCandidates(
-  query: string,
-  topK = 30,
-  minScore = 0.30,
-): Promise<VerseMeta[]> {
-  const q = query.trim()
-  if (q.length < 2) return []
-
-  const [extractor, data, lexicalHits] = await Promise.all([
-    getExtractor(),
-    getData(),
-    fetchLexical(q),
-  ])
-
-  const result = (await (extractor as (
-    text: string,
-    opts: { pooling: 'mean'; normalize: boolean },
-  ) => Promise<{ data: Float32Array }>)(q, {
-    pooling: 'mean',
-    normalize: true,
-  }))
-  const queryVec = result.data
-
-  const dim = data.meta.dimensions
-  const verseCount = data.meta.count
-  const scores = new Array<{ idx: number; score: number }>(verseCount)
-  const vectors = data.vectors
-  for (let i = 0; i < verseCount; i++) {
-    let dot = 0
-    const offset = i * dim
-    for (let j = 0; j < dim; j++) {
-      dot += vectors[offset + j] * queryVec[j]
-    }
-    scores[i] = { idx: i, score: dot }
-  }
-  scores.sort((a, b) => b.score - a.score)
-
-  const seen = new Set<string>()
-  const out: VerseMeta[] = []
-  for (const lex of lexicalHits) {
-    if (seen.has(lex.verse_key)) continue
-    const meta = data.byKey.get(lex.verse_key)
-    if (!meta) continue
-    seen.add(lex.verse_key)
-    out.push(meta)
-    if (out.length >= topK) return out
-  }
-  for (const s of scores) {
-    if (out.length >= topK) break
-    if (s.score < minScore) break
-    const v = data.meta.verses[s.idx]
-    if (seen.has(v.vk)) continue
-    seen.add(v.vk)
-    out.push(v)
-  }
-  return out
+async function download(url: string, onBytes: (n: number) => void): Promise<ArrayBuffer> {
+  const response = await fetch(url)
+  if (!response.ok || !response.body) throw new Error(`${url}: HTTP ${response.status}`)
+  let loaded = 0
+  const counter = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      loaded += chunk.length
+      onBytes(loaded)
+      controller.enqueue(chunk)
+    },
+  })
+  return new Response(response.body.pipeThrough(counter)).arrayBuffer()
 }
 
-export async function searchByConcept(
-  query: string,
-  onStatus?: (status: ConceptSearchStatus) => void,
-  topK = 25,
-  minScore = 0.32,  // MiniLM cosines are typically 0.3–0.6 for related verses
-): Promise<ConceptSearchResult[]> {
-  const q = query.trim()
-  if (q.length < 2) return []
+async function load(): Promise<Engine> {
+  const bytes = new Map<string, number>()
+  const track = (file: string) => (loaded: number) => {
+    bytes.set(file, loaded)
+    const sum = [...bytes.values()].reduce((a, b) => a + b, 0)
+    // The last percent is for starting the model.
+    const percent = Math.min(99, Math.floor((sum / DOWNLOAD_BYTES) * 100))
+    listeners.forEach((listener) => listener(percent))
+  }
 
-  // Kick off all three loads in parallel: model, embeddings, lexical.
-  // Lexical comes back fastest (network only), then we add semantic
-  // when ready. The user often gets the most relevant direct matches
-  // before the embedding model finishes downloading on first use.
-  onStatus?.('loading-model')
-  const extractorPromise = getExtractor()
-  onStatus?.('loading-embeddings')
-  const dataReady = getData()
-  const lexicalReady = fetchLexical(q)
-
-  const [extractor, data, lexicalHits] = await Promise.all([
-    extractorPromise,
-    dataReady,
-    lexicalReady,
+  const [extractor, metaFile, vectorFile] = await Promise.all([
+    import('@huggingface/transformers').then(({ pipeline }) =>
+      pipeline('feature-extraction', MODEL_NAME, {
+        // 8-bit numbers: 4 times smaller, with almost the same results.
+        dtype: 'q8',
+        progress_callback: (event) => {
+          if (event.status === 'progress') track(event.file)(event.loaded)
+        },
+      })),
+    download('/embeddings/verses-meta.json', track('meta')),
+    download('/embeddings/verses.bin', track('vectors')),
   ])
 
-  onStatus?.('embedding-query')
-  const result = (await (extractor as (
-    text: string,
-    opts: { pooling: 'mean'; normalize: boolean },
-  ) => Promise<{ data: Float32Array }>)(q, {
-    pooling: 'mean',
-    normalize: true,
-  }))
-  const queryVec = result.data
-  if (queryVec.length !== data.meta.dimensions) {
-    throw new Error(
-      `query embedded to dim ${queryVec.length}, expected ${data.meta.dimensions}`,
-    )
+  const meta = JSON.parse(new TextDecoder().decode(metaFile)) as Meta
+  const vectors = new Float32Array(vectorFile)
+  if (vectors.length !== meta.count * meta.dimensions) {
+    throw new Error(`verses.bin has ${vectors.length} numbers instead of ${meta.count * meta.dimensions}`)
   }
+  return {
+    extract: extractor as unknown as Extractor,
+    meta,
+    vectors,
+    translations: new Map(meta.verses.map((v) => [v.vk, v.tr])),
+  }
+}
 
-  onStatus?.('searching')
-  const dim = data.meta.dimensions
-  const verseCount = data.meta.count
-  const scores = new Array<{ idx: number; score: number }>(verseCount)
-  const vectors = data.vectors
-  for (let i = 0; i < verseCount; i++) {
-    let dot = 0
-    const offset = i * dim
-    for (let j = 0; j < dim; j++) {
-      dot += vectors[offset + j] * queryVec[j]
+/** Downloads the model. Several calls share one download. */
+export async function loadConceptSearch(onProgress: (percent: number) => void): Promise<void> {
+  if (engine) return
+  listeners.push(onProgress)
+  loading ??= load()
+  try {
+    engine = await loading
+  } finally {
+    loading = null
+    listeners = listeners.filter((listener) => listener !== onProgress)
+  }
+}
+
+/** Verses with a near meaning, best first. The model must be ready. */
+async function findSimilar(query: string, count: number, minScore: number) {
+  if (!engine) throw new Error('The search model is not loaded')
+  const { extract, meta, vectors } = engine
+  const { data } = await extract(query, { pooling: 'mean', normalize: true })
+
+  const scores = meta.verses.map((verse, i) => {
+    let score = 0
+    const offset = i * meta.dimensions
+    for (let j = 0; j < meta.dimensions; j++) score += vectors[offset + j] * data[j]
+    return { verse, score }
+  })
+  return scores.filter((s) => s.score >= minScore).sort((a, b) => b.score - a.score).slice(0, count)
+}
+
+/** Keys of verses with a near meaning, for the Ask tab. Empty without the model. */
+export async function findSimilarVerseKeys(query: string, count: number): Promise<string[]> {
+  if (!engine) return []
+  return (await findSimilar(query, count, 0.3)).map(({ verse }) => verse.vk)
+}
+
+/** The query, and the query without prefixes: "الحزن" also finds "تحزن". */
+function arabicVariants(query: string): string[] {
+  const PREFIXES = ['وال', 'فال', 'بال', 'لل', 'ال', 'و', 'ف', 'ب', 'ل', 'ك', 'س']
+  const stems = PREFIXES
+    .filter((prefix) => query.startsWith(prefix) && query.length - prefix.length >= 3)
+    .map((prefix) => query.slice(prefix.length))
+  return [...new Set([query, ...stems])]
+}
+
+export async function searchByConcept(query: string, maxResults = 25): Promise<ConceptSearchResult[]> {
+  const q = query.trim()
+  if (q.length < 2 || !engine) return []
+  const { translations } = engine
+
+  const [lexical, similar] = await Promise.all([
+    Promise.all(arabicVariants(q).map((v) => searchAyahs(v).then((r) => r.results, () => []))),
+    // Similarities of related verses are usually between 0.3 and 0.6.
+    findSimilar(q, maxResults, 0.32),
+  ])
+
+  const results = new Map<string, ConceptSearchResult>()
+  for (const { verse_key, text } of lexical.flat()) {
+    if (!results.has(verse_key)) {
+      results.set(verse_key, {
+        verse_key, text, translation: translations.get(verse_key) ?? '', score: 1, matched: 'lexical',
+      })
     }
-    scores[i] = { idx: i, score: dot }
   }
-  scores.sort((a, b) => b.score - a.score)
-
-  // Build the merged result list. Lexical hits go first (they're
-  // verbatim matches, the user definitely wants them), then semantic
-  // hits fill the remaining slots, deduped against lexical.
-  const seen = new Set<string>()
-  const out: ConceptSearchResult[] = []
-
-  for (const lex of lexicalHits) {
-    if (seen.has(lex.verse_key)) continue
-    seen.add(lex.verse_key)
-    const meta = data.byKey.get(lex.verse_key)
-    out.push({
-      verse_key: lex.verse_key,
-      // Keep the highlighted Arabic from /api/search (with <mark> tags).
-      text: lex.text,
-      translation: meta?.tr || '',
-      score: 1.0,
-      matched: 'lexical',
-    })
-    if (out.length >= topK) return out
+  for (const { verse, score } of similar) {
+    if (!results.has(verse.vk)) {
+      results.set(verse.vk, { verse_key: verse.vk, text: verse.ar, translation: verse.tr, score, matched: 'semantic' })
+    }
   }
-
-  for (const s of scores) {
-    if (out.length >= topK) break
-    if (s.score < minScore) break
-    const v = data.meta.verses[s.idx]
-    if (seen.has(v.vk)) continue
-    seen.add(v.vk)
-    out.push({
-      verse_key: v.vk,
-      text: v.ar,
-      translation: v.tr,
-      score: s.score,
-      matched: 'semantic',
-    })
-  }
-
-  return out
+  return [...results.values()].slice(0, maxResults)
 }

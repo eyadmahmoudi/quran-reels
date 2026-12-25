@@ -4,15 +4,23 @@
  * Search works word by word. The mushaf writes many words with a small alef
  * (ٱلرَّحْمَـٰنِ) that people type as الرحمن, or as a full alef (ٱلْعَـٰلَمِينَ → العالمين).
  * So every mushaf word is compared in both spellings.
+ *
+ * The search uses the text of quran-json. The results show our own text: it is
+ * the one in the videos, and our fonts have all its signs.
  */
 
 import quran from 'quran-json/dist/quran.json'
+import { getVerse } from './verses'
 
 const MARKS = /[\u0610-\u061A\u0640\u064B-\u065F\u06D6-\u06ED\u08D3-\u08FF\u200c-\u200f]/g
 
 const letters = (s: string) => s
   .replace(/آ|ءا/g, 'ا').replace(/[ٱأإ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
   .replace(/ء/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/وو/g, 'و').replace(/يي/g, 'ي')
+
+/** The text without diacritics and stop signs. */
+export const removeMarks = (text: string): string =>
+  text.replace(/\u0670/g, 'ا').replace(MARKS, '').replace(/\s+/g, ' ').trim()
 
 /** Two spellings of a mushaf word: small alef written out, or left out. */
 export function forms(word: string): string[] {
@@ -27,29 +35,26 @@ export const queryWords = (q: string): string[] =>
     .replace(/(^|\s)يا\s+/g, '$1يا').trim().split(/\s+/).filter(Boolean)
     .map((w) => w.replace(/^([وفبك]?)الليل/, '$1اليل'))
 
+/** A real word: its spellings, and its place between the spaces of the text. */
+interface Word {
+  forms: string[]
+  token: number
+}
+
+/** Leaves out the stop signs that stand alone: they have no letters. */
+const readWords = (tokens: string[]): Word[] =>
+  tokens.map((t, token) => ({ forms: forms(t), token })).filter((word) => word.forms.length > 0)
+
 interface IndexedVerse {
   key: string
-  text: string
-  /** The verse cut at its spaces, stop signs included. */
-  tokens: string[]
-  /** Real words only: their spellings, and their place in `tokens`. */
-  words: Array<{ forms: string[]; token: number }>
+  words: Word[]
 }
 
 let index: IndexedVerse[] | undefined
 
 function getIndex(): IndexedVerse[] {
   index ??= quran.flatMap((surah) =>
-    surah.verses.map(({ id, text }) => {
-      const tokens = text.split(' ')
-      return {
-        key: `${surah.id}:${id}`,
-        text,
-        tokens,
-        // A token without letters is a stop sign, not a word.
-        words: tokens.map((t, token) => ({ forms: forms(t), token })).filter((w) => w.forms.length > 0),
-      }
-    }),
+    surah.verses.map(({ id, text }) => ({ key: `${surah.id}:${id}`, words: readWords(text.split(/\s+/)) })),
   )
   return index
 }
@@ -78,14 +83,27 @@ function findPhrase(verse: IndexedVerse, tests: Test[]): Array<[first: number, l
   return found
 }
 
-/** Puts whole words between <mark> tags. */
+/**
+ * Finds the same words in our own text. Six verses (2:72, 15:7, 27:20, 36:22,
+ * 37:164, 41:47) have other spaces there: these are compared letter by letter.
+ */
+function toOwnText(from: Word[], to: Word[], first: number, last: number): [number, number] {
+  if (from.length === to.length) return [first, last]
+  const lengthOf = (words: Word[]) => words.reduce((sum, w) => sum + w.forms[w.forms.length - 1].length, 0)
+  const start = lengthOf(from.slice(0, first))
+  const end = lengthOf(from.slice(0, last + 1))
+  const inside = to.map((_, i) => i).filter((i) => lengthOf(to.slice(0, i + 1)) > start && lengthOf(to.slice(0, i)) < end)
+  return [inside[0], inside[inside.length - 1]]
+}
+
+/** Our own text of the verse, with whole words between <mark> tags. */
 function highlight(verse: IndexedVerse, places: Array<[number, number]>): string {
-  const tokens = [...verse.tokens]
-  for (const [first, last] of places) {
-    const from = verse.words[first].token
-    const to = verse.words[last].token
-    tokens[from] = `<mark>${tokens[from]}`
-    tokens[to] = `${tokens[to]}</mark>`
+  const tokens = getVerse(verse.key)!.text.split(' ')
+  const words = readWords(tokens)
+  for (const place of places) {
+    const [first, last] = toOwnText(verse.words, words, ...place)
+    tokens[words[first].token] = `<mark>${tokens[words[first].token]}`
+    tokens[words[last].token] += '</mark>'
   }
   return tokens.join(' ')
 }
@@ -170,7 +188,7 @@ export function searchQuranMulti(query: string, maxResults = 30): RankedHit[] {
     .filter(({ verse }) => !known.has(verse.key))
     .map(({ verse, places }): RankedHit => ({
       verse_key: verse.key,
-      text: verse.text,
+      text: getVerse(verse.key)!.text,
       strict: false,
       score: weights.reduce((sum, w, i) => sum + (places[i] >= 0 ? w : 0), 0) / totalWeight,
     }))

@@ -43,7 +43,7 @@ function SidebarSection({ titleAr, titleEn, icon, children, descriptionAr, descr
           {icon}
         </span>
         <div className="min-w-0 flex-1 pt-0.5">
-          <h2 className="text-caption text-ink-primary" dir="rtl">{titleAr}</h2>
+          <h3 className="text-caption text-ink-primary" dir="rtl">{titleAr}</h3>
           {titleEn && (
             <p className="mt-0.5 text-[11px] leading-tight text-ink-tertiary">{titleEn}</p>
           )}
@@ -83,9 +83,9 @@ export function LeftSidebar() {
     <aside className="flex h-full w-full min-h-0 flex-col bg-surface lg:w-[300px] lg:shrink-0 lg:border-l lg:border-border-subtle xl:w-[340px]">
       {/* ── Sidebar heading ─────────────────────────────────── */}
       <div className="shrink-0 px-5 pt-5 pb-4">
-        <h1 className="font-arabic-ui text-[16px] font-medium text-ink-primary" dir="rtl">
+        <h2 className="font-arabic-ui text-[16px] font-medium text-ink-primary" dir="rtl">
           إعدادات الاستوديو
-        </h1>
+        </h2>
         <p className="mt-1 text-[13px] leading-snug text-ink-tertiary">
           Studio Controls
         </p>
@@ -93,7 +93,13 @@ export function LeftSidebar() {
       <OrnamentDivider />
 
       {/* ── Scrollable sections ─────────────────────────────── */}
-      <div className="sidebar-scroll flex-1 overflow-y-auto pb-24 lg:pb-4">
+      {/* Focusable, so the arrow keys and Page Down can scroll it. */}
+      <div
+        role="region"
+        aria-label="إعدادات المقطع"
+        tabIndex={0}
+        className="sidebar-scroll flex-1 overflow-y-auto pb-24 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--accent-ring)] lg:pb-4"
+      >
         <SidebarSection
           titleAr="المصدر"
           titleEn="Source"

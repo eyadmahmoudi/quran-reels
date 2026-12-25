@@ -16,7 +16,7 @@ export function MobileActionBar() {
         <div className="flex items-center gap-2">
           <div className="relative h-11 flex-1 overflow-hidden rounded-[10px] border border-border-subtle bg-canvas">
             <div
-              className="absolute inset-y-0 right-0 bg-accent-primary/90 transition-[width] duration-500"
+              className="absolute inset-y-0 right-0 bg-accent-primary/25 transition-[width] duration-500"
               style={{ width: `${Math.max(progress, 2)}%` }}
             />
             <div className="relative flex h-full items-center justify-center gap-2 text-[13px] font-medium text-ink-primary" dir="rtl">

@@ -14,6 +14,7 @@ export function WatermarkInput() {
       />
       <input
         type="text"
+        aria-label="العلامة المائية"
         value={config.watermark}
         onChange={(e) => setConfig({ watermark: e.target.value.slice(0, 32) })}
         placeholder="اسمك أو حسابك"

@@ -136,7 +136,7 @@ export function IslamicInfoBar() {
   if (!hijriDate) return null
 
   return (
-    <div className="w-full border-b border-border-subtle bg-surface">
+    <section aria-label="التاريخ ومواقيت الصلاة" className="w-full border-b border-border-subtle bg-surface">
       <div className="mx-auto flex max-w-screen-xl flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4 sm:px-6 sm:py-2">
         {/* ── Hijri Date ────────────────────────────── */}
         <div className="flex items-center gap-2">
@@ -154,7 +154,7 @@ export function IslamicInfoBar() {
               {hijriDate.formattedAr}
             </span>
             <span className="hidden text-[11px] text-ink-tertiary sm:inline">|</span>
-            <span className="text-[11px] text-ink-tertiary">
+            <span dir="ltr" className="text-[11px] text-ink-tertiary">
               {hijriDate.formattedEn}
             </span>
           </div>
@@ -213,6 +213,6 @@ export function IslamicInfoBar() {
           <span className="text-[11px] text-ink-tertiary">الجزائر العاصمة</span>
         </div>
       </div>
-    </div>
+    </section>
   )
 }

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Fraunces, Inter, Amiri, Reem_Kufi, JetBrains_Mono, Scheherazade_New, Noto_Naskh_Arabic, Aref_Ruqaa, Noto_Kufi_Arabic } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import Script from 'next/script'
+import { SITE_URL } from '@/lib/site'
 import '@fontsource/amiri-quran/arabic.css'
 import './globals.css'
 
@@ -70,11 +71,31 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 })
 
+const TITLE = 'مولد مقاطع القرآن | Quran Reels Studio'
+const DESCRIPTION =
+  'استوديو احترافي لإنشاء مقاطع فيديو قرآنية بخط عثماني أصيل وأصوات قراء متميزين. A crafted studio for generating vertical Quran recitation reels with authentic Uthmani script and professional reciters.'
+
+// The share image and the icons are the files next to this one:
+// opengraph-image.png, icon.svg and apple-icon.png.
 export const metadata: Metadata = {
-  title: 'مولد مقاطع القرآن | Quran Reels Studio',
-  description:
-    'استوديو احترافي لإنشاء مقاطع فيديو قرآنية بخط عثماني أصيل وأصوات قراء متميزين. A crafted studio for generating vertical Quran recitation reels with authentic Uthmani script and professional reciters.',
+  metadataBase: new URL(SITE_URL),
+  title: TITLE,
+  description: DESCRIPTION,
   keywords: ['Quran', 'قرآن', 'Reels', 'Islamic', 'إسلامي', 'Arabic', 'عربي', 'Video', 'فيديو', 'Recitation', 'تلاوة'],
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    url: '/',
+    siteName: 'Quran Reels',
+    locale: 'ar_AR',
+    title: TITLE,
+    description: DESCRIPTION,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: TITLE,
+    description: DESCRIPTION,
+  },
 }
 
 export const viewport: Viewport = {

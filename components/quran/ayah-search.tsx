@@ -22,7 +22,7 @@ import {
 import { ASK_DISCLAIMER, askQuestion, type AskResult } from "@/lib/ask";
 import { ASK_LIMITS } from "@/lib/ask-limits";
 import type { Surah } from "@/lib/quran-types";
-import { CommandDialog, CommandList } from "@/components/ui/command";
+import { CommandDialog } from "@/components/ui/command";
 import { Progress } from "@/components/ui/progress";
 
 type Mode = "exact" | "concept" | "ask";
@@ -427,7 +427,7 @@ export function AyahSearch() {
               />
             </div>
 
-            <CommandList className="max-h-[440px] overflow-y-auto overscroll-contain touch-pan-y">
+            <div className="max-h-[440px] overflow-x-hidden overflow-y-auto overscroll-contain touch-pan-y">
               {needsModel && (
                 <div
                   className="flex flex-col items-center gap-3 px-4 py-6 text-center text-[12px] text-ink-tertiary"
@@ -560,7 +560,7 @@ export function AyahSearch() {
                   </div>
                 </div>
               )}
-            </CommandList>
+            </div>
           </>
         )}
       </CommandDialog>

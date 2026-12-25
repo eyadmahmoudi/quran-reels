@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo } from 'react'
-import { AlertCircle } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { AlertCircle, X } from 'lucide-react'
 import { useReel } from '@/lib/reel-context'
 import { buildReelStyle } from '@/lib/export-options'
 import { useExportSize } from '@/hooks/use-export-size'
@@ -17,6 +17,9 @@ export function MainStage() {
   const message = error
     ?? (versesStatus === 'failed' ? 'تعذّر تحميل الآيات. تحقق من الاتصال ثم أعد اختيار السورة.' : null)
     ?? (tafsirStatus === 'failed' ? 'تعذّر تحميل التفسير، سيظهر الفيديو بدونه.' : null)
+  const [closedMessage, setClosedMessage] = useState<string | null>(null)
+  // The next problem shows again, even with the same words.
+  useEffect(() => { if (!message) setClosedMessage(null) }, [message])
   const style = useMemo(() => buildReelStyle(config), [config])
   const size = useExportSize()
 
@@ -55,11 +58,31 @@ export function MainStage() {
             )}
 
             {isGenerating && <LoadingOverlay progress={progress} />}
+
+            {/* On the frame: under it there is no room on most screens. */}
+            {message && message !== closedMessage && (
+              <div
+                role="alert"
+                dir="rtl"
+                className="absolute inset-x-3 bottom-3 z-30 flex items-start gap-2 rounded-[8px] border border-destructive/30 bg-surface px-3 py-2 text-[12px] leading-relaxed text-destructive shadow-md"
+              >
+                <AlertCircle className="mt-1 h-3.5 w-3.5 shrink-0" />
+                <span className="flex-1">{message}</span>
+                <button
+                  type="button"
+                  onClick={() => setClosedMessage(message)}
+                  aria-label="إغلاق الرسالة"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Meta line under canvas */}
           <div className="mt-3 flex items-center justify-between text-[11px] text-ink-tertiary">
-            <span className="font-mono tabular-nums">{size.width} × {size.height} · 9:16</span>
+            <span dir="ltr" className="font-mono tabular-nums">{size.width} × {size.height} · 9:16</span>
             {hasSurah ? (
               <span className="tabular-nums">
                 <span className="text-ink-secondary">
@@ -73,16 +96,6 @@ export function MainStage() {
             )}
           </div>
 
-          {message && (
-            <div
-              role="alert"
-              dir="auto"
-              className="absolute -bottom-12 left-0 right-0 mx-auto flex w-fit items-center gap-2 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-[12px] text-destructive"
-            >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              {message}
-            </div>
-          )}
         </div>
       </div>
     </main>

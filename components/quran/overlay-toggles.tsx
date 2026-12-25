@@ -22,7 +22,7 @@ function ToggleRow({ labelAr, labelEn, hintAr, hintEn, checked, onCheckedChange,
           <p className="mt-0.5 text-[11px] text-ink-tertiary">{labelEn}</p>
           <p className="mt-0.5 text-[11px] text-ink-tertiary" dir="rtl">{hintAr}</p>
         </div>
-        <Switch checked={checked} onCheckedChange={onCheckedChange} />
+        <Switch aria-label={labelAr} checked={checked} onCheckedChange={onCheckedChange} />
       </div>
       {checked && children && (
         <div className="mt-1 pl-1">

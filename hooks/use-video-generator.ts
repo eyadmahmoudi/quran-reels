@@ -159,8 +159,12 @@ function findInternalPauses(
 const TAAWUDH_TEXT = 'أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ'
 const BISMILLAH_TEXT = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ'
 
-const RECORDING_FAILED = 'Video recording failed. Downloaded verse images instead.'
-const RECORDING_UNSUPPORTED = 'Video recording is not supported in this browser. Downloaded verse images instead.'
+const RECORDING_FAILED = 'تعذّر تسجيل الفيديو، فنُزّلت الآيات صوراً بدلاً منه.'
+const RECORDING_UNSUPPORTED = 'متصفحك لا يدعم تسجيل الفيديو، فنُزّلت الآيات صوراً بدلاً منه.'
+const EXPORT_FAILED = 'تعذّر إنشاء الفيديو. تحقق من الاتصال ثم حاول مرة أخرى.'
+
+/** An error whose message is written for the user. Others go to the console only. */
+class ExportError extends Error {}
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -379,25 +383,18 @@ async function exportReel(
   let qdcVerseTimings: Awaited<ReturnType<typeof fetchAudioSegments>> = []
   let qdcVerseAudioUrls = new Map<string, string>()
   if (qdcRecitationId) {
-    console.log(`[audio-source] qdcRecitationId=${qdcRecitationId} — fetching QDC timings + URLs`)
     const [timings, urls] = await Promise.all([
       fetchAudioSegments(qdcRecitationId, surahId, startVerse, endVerse).catch((e) => {
-        console.error('[audio-source] fetchAudioSegments FAILED:', e)
+        console.warn('[video] word timings failed:', e)
         return []
       }),
       fetchQDCVerseAudioUrls(qdcRecitationId, surahId, startVerse, endVerse).catch((e) => {
-        console.error('[audio-source] fetchQDCVerseAudioUrls FAILED:', e)
+        console.warn('[video] verse audio list failed:', e)
         return new Map<string, string>()
       }),
     ])
     qdcVerseTimings = timings
     qdcVerseAudioUrls = urls
-    console.log(`[audio-source] got ${timings.length} timings, ${urls.size} QDC URLs`)
-    if (urls.size === 0) {
-      console.warn('[audio-source] QDC URL map is EMPTY — will fall back to everyayah for all verses')
-    }
-  } else {
-    console.log('[audio-source] qdcRecitationId is null — using everyayah for all verses')
   }
 
   // Local pre-computed segments (offline forced alignment) for verses
@@ -415,7 +412,6 @@ async function exportReel(
   if (verseKeysNeedingLocal.length > 0) {
     const localTimings = await fetchLocalSegments(reciterFolder, surahId, startVerse, endVerse).catch(() => [])
     if (localTimings.length > 0) {
-      console.log(`[audio-source] loaded ${localTimings.length} local pre-computed timings from /segments/${reciterFolder}/${surahId}.json`)
       // Merge: local timings only used where QDC didn't already provide segments.
       const existing = new Set(qdcVerseTimings.filter(t => t.segments?.length).map(t => t.verse_key))
       for (const t of localTimings) {
@@ -425,8 +421,6 @@ async function exportReel(
           qdcVerseTimings.push(t)
         }
       }
-    } else {
-      console.log(`[audio-source] no local segments file at /segments/${reciterFolder}/${surahId}.json (would help: ${verseKeysNeedingLocal.join(', ')})`)
     }
   }
 
@@ -449,25 +443,19 @@ async function exportReel(
 
   for (let i = startVerse; i <= endVerse; i++) {
     run.throwIfCancelled()
-    const verseKey = `${surahId}:${i}`
     // Prefer QDC's own per-verse audio when available — guarantees
     // the audio matches the QDC segment timestamps exactly. Fall
     // back to everyayah for non-QDC reciters or if QDC's API is
     // missing this verse.
-    const qdcUrl = qdcVerseAudioUrls.get(verseKey)
-    let originalUrl: string
-    let source: string
-    if (qdcUrl) {
-      originalUrl = qdcUrl
-      source = 'QDC'
-    } else {
-      const filename = `${surahId.toString().padStart(3, '0')}${i.toString().padStart(3, '0')}.mp3`
-      originalUrl = `https://everyayah.com/data/${reciterFolder}/${filename}`
-      source = 'everyayah'
-    }
-    console.log(`[audio-source] V${verseKey} ← ${source}: ${originalUrl}`)
-    const buffer = await fetchAudio(run, audioCtx, proxied(originalUrl))
-    if (!buffer) throw new Error(`Failed to fetch audio for verse ${i}`)
+    const filename = `${surahId.toString().padStart(3, '0')}${i.toString().padStart(3, '0')}.mp3`
+    const url = qdcVerseAudioUrls.get(`${surahId}:${i}`)
+      ?? `https://everyayah.com/data/${reciterFolder}/${filename}`
+    const buffer = await fetchAudio(run, audioCtx, proxied(url)).catch((err) => {
+      run.throwIfCancelled()
+      console.error(`[video] audio of verse ${i} failed:`, err)
+      return null
+    })
+    if (!buffer) throw new ExportError(`تعذّر تحميل تلاوة الآية ${i}. تحقق من الاتصال أو اختر قارئاً آخر.`)
     decodedBuffers.push(buffer)
     onProgress(5 + ((i - startVerse + 1) / (endVerse - startVerse + 1)) * 25)
   }
@@ -589,8 +577,8 @@ export function useVideoGenerator(): UseVideoGeneratorReturn {
       })
     } catch (err) {
       if (!run.cancelled) {
-        console.error('Video generation error:', err)
-        message = err instanceof Error ? err.message : 'Failed to generate video'
+        console.error('[video] export failed:', err)
+        message = err instanceof ExportError ? err.message : EXPORT_FAILED
       }
     } finally {
       run.dispose()

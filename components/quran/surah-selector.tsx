@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { Check, ChevronsUpDown, Book } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -24,6 +24,8 @@ export function SurahSelector() {
   const [open, setOpen] = useState(false);
   const [surahs, setSurahs] = useState<Surah[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const labelId = useId();
   const { config, setConfig } = useReel();
 
   useEffect(() => {
@@ -33,6 +35,7 @@ export function SurahSelector() {
         setSurahs(data);
       } catch (error) {
         console.error("Failed to load surahs:", error);
+        setFailed(true);
       } finally {
         setLoading(false);
       }
@@ -51,13 +54,14 @@ export function SurahSelector() {
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-caption text-ink-tertiary" dir="rtl">السورة</label>
+      <span id={labelId} className="text-caption text-ink-tertiary" dir="rtl">السورة</span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
             role="combobox"
             aria-expanded={open}
+            aria-labelledby={labelId}
             disabled={loading}
             className={cn(
               "group relative flex h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3 text-left text-[14px] transition-all duration-150 ease-out",
@@ -79,7 +83,7 @@ export function SurahSelector() {
                   </span>
                 </span>
                 <span
-                  className="font-arabic-ui text-[13px] text-gold"
+                  className="font-arabic-ui text-[13px] text-gold-ink"
                   style={{ direction: "rtl" }}
                 >
                   {config.surah.name_arabic}
@@ -105,7 +109,7 @@ export function SurahSelector() {
             <CommandInput placeholder="ابحث عن سورة..." className="h-10" />
             <CommandList className="bg-surface max-h-[200px] lg:max-h-[300px] overflow-y-auto">
               <CommandEmpty className="py-6 text-center text-[13px] text-ink-tertiary">
-                لم يتم العثور على سورة.
+                {failed ? "تعذّر تحميل قائمة السور. تحقق من الاتصال ثم أعد تحميل الصفحة." : "لم يتم العثور على سورة."}
               </CommandEmpty>
               <CommandGroup>
                 {surahs.map((surah) => {

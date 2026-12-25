@@ -33,7 +33,7 @@ export function TranslationSettings() {
           <p className="mt-0.5 text-[11px] text-ink-tertiary">Show translation — تحت الآية العربية</p>
         </div>
         <Switch
-          id="translation-toggle"
+          aria-label="عرض الترجمة"
           checked={config.showTranslation}
           onCheckedChange={handleToggle}
         />
@@ -44,8 +44,8 @@ export function TranslationSettings() {
           value={config.translationId?.toString() || ''}
           onValueChange={handleTranslationChange}
         >
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Select translation">
+          <SelectTrigger className="w-full" aria-label="الترجمة">
+            <SelectValue placeholder="اختر الترجمة">
               {selectedTranslation && (
                 <span className="truncate">
                   {selectedTranslation.name}{' '}

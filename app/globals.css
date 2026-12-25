@@ -28,7 +28,7 @@ input::-webkit-search-results-decoration {
   /* Ink (text) */
   --ink-primary: #1A1714;
   --ink-secondary: #4A433B;
-  --ink-tertiary: #8A8175;
+  --ink-tertiary: #6B6358;
   --ink-disabled: #B8AFA1;
 
   /* Accent — deep forest green */
@@ -40,6 +40,7 @@ input::-webkit-search-results-decoration {
   /* Gold — for Arabic accents / ornamentation */
   --gold: #B8893A;
   --gold-soft: #F4EBD5;
+  --gold-ink: #876120; /* gold for text: 4.5:1 or more on light backgrounds */
 
   /* Borders */
   --border-subtle: #E8E1D0;
@@ -115,6 +116,7 @@ input::-webkit-search-results-decoration {
 
   --color-gold: var(--gold);
   --color-gold-soft: var(--gold-soft);
+  --color-gold-ink: var(--gold-ink);
 
   --color-border-subtle: var(--border-subtle);
   --color-border-default: var(--border-default);

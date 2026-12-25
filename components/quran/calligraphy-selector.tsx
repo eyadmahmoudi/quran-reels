@@ -17,6 +17,7 @@ export function CalligraphySelector() {
           <button
             key={style.id}
             type="button"
+            aria-pressed={active}
             onClick={() => setConfig({ calligraphyStyle: style.id })}
             className={cn(
               'group flex items-center gap-3 rounded-[10px] border px-3 py-2.5 text-left transition-all duration-150 ease-out',

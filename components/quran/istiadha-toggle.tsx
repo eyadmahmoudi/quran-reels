@@ -18,7 +18,7 @@ export function IstiadhaToggle() {
           </p>
         </div>
         <Switch
-          id="istiadha-toggle"
+          aria-label="الاستعاذة"
           checked={config.includeIstiadha}
           onCheckedChange={handleToggle}
         />

@@ -14,14 +14,14 @@ export function EmptyState() {
 
       <div className="space-y-3">
         <p
-          className="font-arabic text-[32px] leading-none text-gold"
+          className="font-arabic text-[32px] leading-none text-gold-ink"
           style={{ direction: 'rtl' }}
         >
           ٱقْرَأْ بِٱسْمِ رَبِّكَ
         </p>
-        <h3 className="font-arabic-ui text-[18px] font-medium text-ink-primary" dir="rtl">
+        <h2 className="font-arabic-ui text-[18px] font-medium text-ink-primary" dir="rtl">
           معاينة المقطع
-        </h3>
+        </h2>
         <p className="mx-auto max-w-[280px] text-[13px] leading-relaxed text-ink-tertiary" dir="rtl">
           اختر السورة والإعدادات من الشريط الجانبي لمعاينة المقطع
         </p>

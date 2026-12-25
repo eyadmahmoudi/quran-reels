@@ -88,9 +88,9 @@ export function VerseSelector() {
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="text-caption text-ink-tertiary" dir="rtl">نطاق الآيات</label>
+      <span className="text-caption text-ink-tertiary" dir="rtl">نطاق الآيات</span>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div role="group" aria-label="نطاق الآيات" className="grid grid-cols-2 gap-2">
         <NumberField
           label="من"
           value={startDraft}
@@ -128,7 +128,7 @@ export function VerseSelector() {
       )}
 
       {isAtLimit && (
-        <div className="flex items-center gap-1.5 rounded-[8px] border border-gold/20 bg-gold/10 px-2.5 py-1.5 text-[11px] text-gold">
+        <div className="flex items-center gap-1.5 rounded-[8px] border border-gold/20 bg-gold/10 px-2.5 py-1.5 text-[11px] text-gold-ink">
           <AlertTriangle className="h-3 w-3 shrink-0" />
           الحد الأقصى {MAX_VERSES} آية لكل مقطع
         </div>

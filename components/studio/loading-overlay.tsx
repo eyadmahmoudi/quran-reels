@@ -30,7 +30,7 @@ export function LoadingOverlay({ progress }: LoadingOverlayProps) {
             style={{ width: `${Math.max(progress, 2)}%` }}
           />
         </div>
-        <p className="text-[11px] font-medium tabular-nums text-emerald-600">{Math.round(progress)}%</p>
+        <p className="text-[11px] font-medium tabular-nums text-emerald-700">{Math.round(progress)}%</p>
       </div>
     </div>
   )

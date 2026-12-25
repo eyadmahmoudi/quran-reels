@@ -33,12 +33,12 @@ export function TopBar() {
           <StarMark className="h-5 w-5" />
         </div>
         <div className="flex min-w-0 flex-col leading-tight">
-          <span
+          <h1
             className="truncate font-arabic-ui text-[18px] font-medium text-ink-primary"
             dir="rtl"
           >
             مولد مقاطع القرآن
-          </span>
+          </h1>
           <span className="font-display text-[11px] leading-tight text-ink-tertiary">
             Quran Reels <span className="italic">Studio</span>
           </span>
@@ -52,7 +52,7 @@ export function TopBar() {
           <div className="hidden items-center gap-2 lg:flex">
             <div className="relative h-10 w-60 overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
               <div
-                className="absolute inset-y-0 right-0 bg-accent-primary/90 transition-[width] duration-500"
+                className="absolute inset-y-0 right-0 bg-accent-primary/25 transition-[width] duration-500"
                 style={{ width: `${Math.max(progress, 2)}%` }}
               />
               <div className="relative flex h-full items-center justify-center gap-2 text-[13px] font-medium text-ink-primary" dir="rtl">

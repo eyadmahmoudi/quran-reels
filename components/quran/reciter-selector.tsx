@@ -51,13 +51,8 @@ export function ReciterSelector() {
         return (
           <div
             key={reciter.id}
-            onClick={() => handleSelect(reciter)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSelect(reciter) } }}
             className={cn(
-              'group relative flex h-14 items-center gap-3 rounded-[10px] border pl-3 pr-2 cursor-pointer transition-all duration-150 ease-out outline-none',
-              'focus-visible:ring-2 focus-visible:ring-[color:var(--accent-ring)]',
+              'group relative flex h-14 items-center gap-3 rounded-[10px] border pl-3 pr-2 transition-all duration-150 ease-out',
               isSelected
                 ? 'border-accent-primary/30 bg-accent-soft'
                 : 'border-border-subtle bg-surface hover:border-border-default hover:bg-subtle',
@@ -70,48 +65,58 @@ export function ReciterSelector() {
               />
             )}
 
-            <span
-              className={cn(
-                'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-display font-semibold transition-colors',
-                isSelected
-                  ? 'bg-accent-primary text-white'
-                  : 'bg-accent-soft text-accent-primary',
-              )}
+            {/* after: makes the whole row clickable */}
+            <button
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => handleSelect(reciter)}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-start outline-none after:absolute after:inset-0 after:rounded-[10px] focus-visible:after:ring-2 focus-visible:after:ring-[color:var(--accent-ring)]"
             >
-              {getInitials(reciter.name)}
-            </span>
+              <span
+                aria-hidden
+                className={cn(
+                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-display font-semibold transition-colors',
+                  isSelected
+                    ? 'bg-accent-primary text-white'
+                    : 'bg-accent-soft text-accent-primary',
+                )}
+              >
+                {getInitials(reciter.name)}
+              </span>
 
-            <div className="min-w-0 flex-1">
-              <p
-                className={cn(
-                  'truncate font-arabic-ui text-[14px] font-medium leading-tight',
-                  isSelected ? 'text-accent-primary' : 'text-ink-primary',
-                )}
-                style={{ direction: 'rtl' }}
-              >
-                {reciter.arabicName}
-              </p>
-              <p
-                className={cn(
-                  'mt-0.5 truncate text-[12px] leading-tight',
-                  isSelected ? 'text-gold' : 'text-ink-tertiary',
-                )}
-              >
-                {reciter.name}
-              </p>
-            </div>
+              <div className="min-w-0 flex-1">
+                <p
+                  className={cn(
+                    'truncate font-arabic-ui text-[14px] font-medium leading-tight',
+                    isSelected ? 'text-accent-primary' : 'text-ink-primary',
+                  )}
+                  style={{ direction: 'rtl' }}
+                >
+                  {reciter.arabicName}
+                </p>
+                <p
+                  className={cn(
+                    'mt-0.5 truncate text-[12px] leading-tight',
+                    isSelected ? 'text-gold-ink' : 'text-ink-tertiary',
+                  )}
+                >
+                  {reciter.name}
+                </p>
+              </div>
+            </button>
 
             <button
               type="button"
-              onClick={(e) => { e.stopPropagation(); togglePreview(reciter) }}
+              onClick={() => togglePreview(reciter)}
               className={cn(
-                'flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border transition-colors duration-150 ease-out',
+                'relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border transition-colors duration-150 ease-out',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-ring)]',
                 isPlaying
-                  ? 'border-gold/40 bg-gold/15 text-gold'
+                  ? 'border-gold/40 bg-gold/15 text-gold-ink'
                   : 'border-border-subtle bg-surface text-ink-tertiary hover:border-accent-primary/40 hover:text-accent-primary',
               )}
               title="استمع للقارئ"
+              aria-label={`${isPlaying ? 'إيقاف' : 'استمع إلى'} ${reciter.arabicName}`}
             >
               {isLoading
                 ? <Loader2 className="h-3.5 w-3.5 animate-spin" />

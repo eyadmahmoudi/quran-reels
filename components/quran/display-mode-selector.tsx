@@ -35,6 +35,7 @@ export function DisplayModeSelector() {
           <button
             key={key}
             type="button"
+            aria-pressed={active}
             onClick={() => setConfig({ displayMode: key })}
             className={cn(
               'group relative flex flex-col items-center gap-2 rounded-[10px] border p-3 text-left transition-all duration-150 ease-out',

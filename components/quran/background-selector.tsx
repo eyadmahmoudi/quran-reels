@@ -211,15 +211,14 @@ export function BackgroundSelector() {
       </div>
 
       {/* ── Category tabs ── */}
-      <div className="flex w-full gap-1 border-b border-border-subtle" role="tablist">
+      <div className="flex w-full gap-1 border-b border-border-subtle" role="group" aria-label="نوع الخلفية">
         {CATEGORIES.map((cat) => {
           const isActive = activeCategory === cat.key
           return (
             <button
               key={cat.key}
               type="button"
-              role="tab"
-              aria-selected={isActive}
+              aria-pressed={isActive}
               onClick={() => switchCategory(cat.key)}
               className={cn(
                 'relative flex-1 rounded-t-[8px] px-2 py-2 text-[12px] font-medium transition-colors duration-150 ease-out',
@@ -248,6 +247,8 @@ export function BackgroundSelector() {
           return (
             <button
               key={bg.id}
+              type="button"
+              aria-pressed={isSelected}
               onClick={() => handleSelect(bg)}
               title={bg.name}
               className={cn(

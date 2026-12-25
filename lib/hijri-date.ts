@@ -1,12 +1,34 @@
 /**
- * Gregorian → Hijri date conversion (tabular Islamic calendar).
- *
- * Uses the Kuwaiti algorithm (same one used by the Umm al-Qura calendar
- * for approximate conversion). Accuracy is ±1 day, which is acceptable
- * for an overlay display (the exact date depends on moon sighting).
- *
- * Based on the algorithm by Habib Khawjah (modified Julian Day approach).
+ * The Hijri date in Algeria: the ministry's calendar when we have it, a formula
+ * for every other day.
  */
+
+import { algeriaTime } from './algeria-time'
+
+/**
+ * The first day of each month in the calendar of the Algerian Ministry of Religious
+ * Affairs, in order and without gaps.
+ *
+ * TO DO BY HAND:
+ * - When the ministry publishes 1449, add its months here and change LAST_DAY.
+ * - The moon sighting can move رمضان (9), شوال (10) and ذو الحجة (12): correct their day here.
+ */
+const OFFICIAL_MONTHS: Array<[year: number, month: number, firstDay: string]> = [
+  [1448, 1, '2026-06-16'],
+  [1448, 2, '2026-07-16'],
+  [1448, 3, '2026-08-14'],
+  [1448, 4, '2026-09-13'],
+  [1448, 5, '2026-10-12'],
+  [1448, 6, '2026-11-11'],
+  [1448, 7, '2026-12-11'],
+  [1448, 8, '2027-01-09'],
+  [1448, 9, '2027-02-08'],
+  [1448, 10, '2027-03-10'],
+  [1448, 11, '2027-04-08'],
+  [1448, 12, '2027-05-08'],
+]
+/** The last day of the last month above. */
+const LAST_DAY = '2027-06-05'
 
 const HIJRI_MONTHS = [
   'محرم', 'صفر', 'ربيع الأول', 'ربيع الثاني',
@@ -24,9 +46,24 @@ function toArabicNumerals(n: number): string {
   return n.toString().replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[+d])
 }
 
-function gregorianToHijri(
-  year: number, month: number, day: number,
-): { year: number; month: number; day: number } {
+interface HijriDay {
+  year: number
+  month: number
+  day: number
+}
+
+const dayNumber = (isoDate: string) => Date.parse(isoDate) / 86_400_000
+
+/** Undefined outside the months of the ministry. */
+function officialHijri(year: number, month: number, day: number): HijriDay | undefined {
+  const today = Date.UTC(year, month - 1, day) / 86_400_000
+  if (today > dayNumber(LAST_DAY)) return undefined
+  const current = OFFICIAL_MONTHS.findLast(([, , firstDay]) => dayNumber(firstDay) <= today)
+  return current && { year: current[0], month: current[1], day: today - dayNumber(current[2]) + 1 }
+}
+
+/** Tabular Islamic calendar (Kuwaiti algorithm). It can be a day away from the ministry. */
+function tabularHijri(year: number, month: number, day: number): HijriDay {
   // Convert Gregorian to Julian Day Number
   if (month <= 2) {
     year -= 1
@@ -49,16 +86,15 @@ function gregorianToHijri(
   return { year: hijriYear, month: hijriMonth, day: hijriDay }
 }
 
-export function getHijriDate(date: Date = new Date()): {
-  year: number
-  month: number
-  day: number
+/** The date changes at midnight in Algeria, wherever the visitor is. */
+export function getHijriDate(date: Date = new Date()): HijriDay & {
   monthNameAr: string
   monthNameEn: string
   formattedAr: string
   formattedEn: string
 } {
-  const h = gregorianToHijri(date.getFullYear(), date.getMonth() + 1, date.getDate())
+  const { year, month, day } = algeriaTime(date)
+  const h = officialHijri(year, month, day) ?? tabularHijri(year, month, day)
 
   return {
     ...h,

@@ -51,6 +51,7 @@ reaches the server: Vercel → Project → Firewall → add a rule for the path
 | `lib/verse-chunking.ts` | Splits long verses at stop signs, and their translation |
 | `lib/display-segments.ts` | Decides when each part is on the screen |
 | `lib/prayer-times.ts` | Prayer times, calculated in the browser for the places in `lib/wilayas.ts` |
+| `lib/hijri-date.ts` | Hijri date. **Edit the list of months here** when the ministry publishes a new year |
 | `lib/arabic-search.ts` | Search in the Quran |
 | `app/api/ask/route.ts` | Ask tab, see [scripts/ASK.md](scripts/ASK.md) |
 | `lib/concept-search.ts` | Search by meaning, see [scripts/SEARCH.md](scripts/SEARCH.md) |

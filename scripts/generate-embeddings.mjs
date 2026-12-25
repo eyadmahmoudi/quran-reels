@@ -47,7 +47,8 @@ const DIMENSIONS = 384
 const BATCH_SIZE = 16
 
 function stripHtml(s) {
-  return (s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+  // Footnotes first, with their number: "One,<sup>1</sup>" is "One,", not "One,1".
+  return (s || '').replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/gi, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
 }
 
 function buildEmbedText(verse) {

@@ -15,14 +15,6 @@ input::-webkit-search-results-decoration {
   font-display: swap;
 }
 
-@font-face {
-  font-family: 'UthmanicHafs';
-  src: url('/fonts/UthmanicHafs.ttf') format('truetype');
-  font-weight: normal;
-  font-style: normal;
-  font-display: swap;
-}
-
 /* ───────────────────────────────────────────────────────────────
    Design tokens — editorial studio palette (light mode only)
    ─────────────────────────────────────────────────────────────── */
@@ -103,7 +95,7 @@ input::-webkit-search-results-decoration {
   --font-mono: var(--font-jetbrains-mono), 'JetBrains Mono', 'Geist Mono', monospace;
   --font-arabic: var(--font-amiri), 'Amiri', serif;
   --font-arabic-ui: var(--font-reem-kufi), 'Reem Kufi', sans-serif;
-  --font-uthmani: 'UthmanicHafs', var(--font-amiri), 'Amiri', serif;
+  --font-uthmani: 'Amiri Quran', var(--font-amiri), 'Amiri', serif;
   --font-nabi: 'Nabi', sans-serif;
 
   /* Editorial tokens exposed as color utilities */
@@ -184,7 +176,7 @@ input::-webkit-search-results-decoration {
     font-family: 'Nabi', sans-serif !important;
   }
   .font-uthmani {
-    font-family: 'UthmanicHafs', var(--font-amiri), serif !important;
+    font-family: 'Amiri Quran', var(--font-amiri), serif !important;
     font-feature-settings: "liga" 1, "calt" 1;
     text-rendering: optimizeLegibility;
   }

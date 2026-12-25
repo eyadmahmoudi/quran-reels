@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Sparkles, Check, Loader2 } from 'lucide-react'
 import { useReel } from '@/lib/reel-context'
+import { cleanHtml } from '@/lib/clean-text'
 import { fetchVerses, fetchSurah } from '@/lib/quran-api'
 import { cn } from '@/lib/utils'
 
@@ -33,56 +34,56 @@ function getDailyVerseSeed(): number {
 // Map seed to a surah:verse pair
 // We use a curated list of well-known, inspiring verses
 const FEATURED_VERSES: Array<{ surah: number; verse: number; reason: string }> = [
-  { surah: 2, verse: 255, reason: 'Ayat al-Kursi' },
-  { surah: 2, verse: 286, reason: 'No soul burdened beyond capacity' },
-  { surah: 3, verse: 139, reason: 'Do not lose heart' },
-  { surah: 13, verse: 28, reason: 'Hearts find peace in Allah' },
-  { surah: 29, verse: 69, reason: 'Allah guides the striving' },
-  { surah: 39, verse: 10, reason: 'Reward of the patient' },
-  { surah: 41, verse: 30, reason: 'Angels descend to believers' },
-  { surah: 54, verse: 17, reason: 'Quran made easy to remember' },
-  { surah: 65, verse: 3, reason: 'Allah provides from unseen' },
-  { surah: 94, verse: 6, reason: 'With hardship comes ease' },
-  { surah: 2, verse: 152, reason: 'Remember Me, I will remember you' },
-  { surah: 14, verse: 7, reason: 'If you are grateful, I will give you more' },
-  { surah: 2, verse: 216, reason: 'You may hate what is good for you' },
-  { surah: 8, verse: 53, reason: 'Allah does not change a people' },
-  { surah: 16, verse: 97, reason: 'Good deeds for men and women' },
-  { surah: 20, verse: 114, reason: 'My Lord, increase me in knowledge' },
-  { surah: 25, verse: 15, reason: 'Reward of the righteous' },
-  { surah: 28, verse: 56, reason: 'Allah guides whom He wills' },
-  { surah: 33, verse: 21, reason: 'The Prophet as an example' },
-  { surah: 35, verse: 29, reason: 'Those who recite the Book' },
-  { surah: 40, verse: 44, reason: 'I entrust my affair to Allah' },
-  { surah: 55, verse: 13, reason: 'Which of the favors?' },
-  { surah: 6, verse: 162, reason: 'My prayer, my sacrifice, my life' },
-  { surah: 7, verse: 156, reason: 'My mercy encompasses all' },
-  { surah: 9, verse: 40, reason: 'Allah is with us' },
-  { surah: 10, verse: 62, reason: 'Friends of Allah, no fear' },
-  { surah: 12, verse: 87, reason: 'Do not despair of Allah\'s mercy' },
-  { surah: 15, verse: 85, reason: 'Your Lord is the Forgiving' },
-  { surah: 17, verse: 1, reason: 'The Night Journey' },
-  { surah: 21, verse: 107, reason: 'Mercy to the worlds' },
-  { surah: 24, verse: 35, reason: 'Allah is the Light' },
-  { surah: 26, verse: 77, reason: 'They are enemies to me' },
-  { surah: 30, verse: 21, reason: 'Rest between spouses' },
-  { surah: 36, verse: 1, reason: 'Ya Sin' },
-  { surah: 42, verse: 43, reason: 'Patience and forgiveness' },
-  { surah: 50, verse: 16, reason: 'We are closer than the jugular' },
-  { surah: 53, verse: 39, reason: 'Each person earns their deeds' },
-  { surah: 56, verse: 79, reason: 'None touches it but the pure' },
-  { surah: 59, verse: 23, reason: 'Allah is Peace' },
-  { surah: 67, verse: 14, reason: 'Should He not know what He created?' },
-  { surah: 76, verse: 8, reason: 'They feed the needy' },
-  { surah: 87, verse: 1, reason: 'Glorify the name of your Lord' },
-  { surah: 93, verse: 3, reason: 'Your Lord has not forsaken you' },
-  { surah: 95, verse: 4, reason: 'We created man in the best form' },
-  { surah: 96, verse: 1, reason: 'Read in the name of your Lord' },
-  { surah: 97, verse: 1, reason: 'Laylat al-Qadr' },
-  { surah: 98, verse: 5, reason: 'Worship none but Allah' },
-  { surah: 99, verse: 7, reason: "Whoever does an atom's weight of good" },
-  { surah: 108, verse: 1, reason: 'We have given you Al-Kawthar' },
-  { surah: 112, verse: 1, reason: 'Say: He is Allah, the One' },
+  { surah: 2, verse: 255, reason: 'آية الكرسي، أعظم آية في القرآن' },
+  { surah: 2, verse: 286, reason: 'لا يكلّف الله نفسًا فوق طاقتها' },
+  { surah: 3, verse: 139, reason: 'لا تضعفوا ولا تحزنوا' },
+  { surah: 13, verse: 28, reason: 'بذكر الله تطمئن القلوب' },
+  { surah: 29, verse: 69, reason: 'من جاهد في الله هداه الله' },
+  { surah: 39, verse: 10, reason: 'أجر الصابرين بغير حساب' },
+  { surah: 41, verse: 30, reason: 'بشرى الملائكة لأهل الاستقامة' },
+  { surah: 54, verse: 17, reason: 'القرآن ميسّر للذكر' },
+  { surah: 65, verse: 3, reason: 'الرزق من حيث لا يحتسب، والتوكل على الله' },
+  { surah: 94, verse: 6, reason: 'مع العسر يسر' },
+  { surah: 2, verse: 152, reason: 'اذكروا الله يذكركم' },
+  { surah: 14, verse: 7, reason: 'الشكر سبب الزيادة' },
+  { surah: 2, verse: 216, reason: 'قد يكون الخير فيما تكره' },
+  { surah: 8, verse: 53, reason: 'النعم تتغير بتغير ما في النفوس' },
+  { surah: 16, verse: 97, reason: 'الحياة الطيبة لمن آمن وعمل صالحًا' },
+  { surah: 20, verse: 114, reason: 'الدعاء بزيادة العلم' },
+  { surah: 25, verse: 15, reason: 'جنة الخلد وعد المتقين' },
+  { surah: 28, verse: 56, reason: 'الهداية بيد الله' },
+  { surah: 33, verse: 21, reason: 'رسول الله ﷺ هو الأسوة الحسنة' },
+  { surah: 35, verse: 29, reason: 'تلاوة القرآن تجارة لا تخسر' },
+  { surah: 40, verse: 44, reason: 'تفويض الأمر إلى الله' },
+  { surah: 55, verse: 13, reason: 'التذكير بنعم الله' },
+  { surah: 6, verse: 162, reason: 'الحياة والعبادة كلها لله' },
+  { surah: 7, verse: 156, reason: 'رحمة الله وسعت كل شيء' },
+  { surah: 9, verse: 40, reason: 'معية الله ونصره لنبيه ﷺ' },
+  { surah: 10, verse: 62, reason: 'أولياء الله لا خوف عليهم' },
+  { surah: 12, verse: 87, reason: 'لا تيأسوا من رحمة الله' },
+  { surah: 15, verse: 85, reason: 'الصفح الجميل' },
+  { surah: 17, verse: 1, reason: 'رحلة الإسراء' },
+  { surah: 21, verse: 107, reason: 'النبي ﷺ رحمة للعالمين' },
+  { surah: 24, verse: 35, reason: 'الله نور السماوات والأرض' },
+  { surah: 26, verse: 77, reason: 'براءة إبراهيم عليه السلام مما يُعبد من دون الله' },
+  { surah: 30, verse: 21, reason: 'السكينة والمودة بين الزوجين' },
+  { surah: 36, verse: 1, reason: 'فاتحة سورة يس' },
+  { surah: 42, verse: 43, reason: 'فضل الصبر والمغفرة' },
+  { surah: 50, verse: 16, reason: 'الله أقرب إلى الإنسان من حبل الوريد' },
+  { surah: 53, verse: 39, reason: 'ليس للإنسان إلا سعيه' },
+  { surah: 56, verse: 79, reason: 'لا يمسّه إلا المطهرون' },
+  { surah: 59, verse: 23, reason: 'من أسماء الله الحسنى' },
+  { surah: 67, verse: 14, reason: 'الله يعلم من خلق وهو اللطيف الخبير' },
+  { surah: 76, verse: 8, reason: 'إطعام الطعام على حبه' },
+  { surah: 87, verse: 1, reason: 'تسبيح اسم الله الأعلى' },
+  { surah: 93, verse: 3, reason: 'ما ودّعك ربك وما قلاك' },
+  { surah: 95, verse: 4, reason: 'خلق الإنسان في أحسن تقويم' },
+  { surah: 96, verse: 1, reason: 'أول ما نزل من القرآن' },
+  { surah: 97, verse: 1, reason: 'ليلة القدر' },
+  { surah: 98, verse: 5, reason: 'إخلاص العبادة لله' },
+  { surah: 99, verse: 7, reason: 'لا يضيع مثقال ذرة من الخير' },
+  { surah: 108, verse: 1, reason: 'عطاء الله لنبيه ﷺ: الكوثر' },
+  { surah: 112, verse: 1, reason: 'توحيد الله' },
 ]
 
 function getTodaysVerse(): { surah: number; verse: number; reason: string } {
@@ -94,7 +95,7 @@ function getTodaysVerse(): { surah: number; verse: number; reason: string } {
 export function DailyVerseCard() {
   const { config, setConfig } = useReel()
   const [dailyData, setDailyData] = useState<DailyVerseData | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [applied, setApplied] = useState(false)
 
   const todayVerse = getTodaysVerse()
@@ -123,7 +124,7 @@ export function DailyVerseCard() {
             verseNumber: todayVerse.verse,
             verseKey: verse.verse_key,
             textUthmani: verse.text_uthmani || '',
-            translationText: verse.translations?.[0]?.text?.replace(/<[^>]+>/g, '') ?? '',
+            translationText: cleanHtml(verse.translations?.[0]?.text),
           })
         }
       } catch (err) {

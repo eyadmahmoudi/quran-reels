@@ -2,7 +2,6 @@
 
 import { useReel } from '@/lib/reel-context'
 import { Switch } from '@/components/ui/switch'
-import { TAFSIR_RESOURCES } from '@/lib/quran-types'
 
 interface ToggleRowProps {
   labelAr: string
@@ -55,9 +54,7 @@ export function OverlayToggles() {
         checked={config.showTafsir}
         onCheckedChange={(checked) => setConfig({ showTafsir: checked })}
       >
-        <p className="text-[10px] text-ink-tertiary" dir="rtl">
-          المصادر: {TAFSIR_RESOURCES.map(r => r.name).join(' · ')}
-        </p>
+        <p className="text-[10px] text-ink-tertiary" dir="rtl">المصدر: التفسير الميسر</p>
       </ToggleRow>
       <ToggleRow
         labelAr="الجزء / الحزب"

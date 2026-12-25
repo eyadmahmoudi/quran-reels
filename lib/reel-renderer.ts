@@ -7,6 +7,7 @@
  */
 
 import { drawAnimatedBackground } from './animations'
+import { cleanHtml } from './clean-text'
 import { getHijriDate } from './hijri-date'
 import { CALLIGRAPHY_STYLES, type BackgroundOption, type Verse } from './quran-types'
 
@@ -16,7 +17,10 @@ export const PAGE_HEIGHT = 1920
 /** Animated backgrounds use fixed pixel sizes designed for a 540 × 960 canvas. */
 const ANIMATION_WIDTH = 540
 
-const MARKER_FONTS = '"UthmanicHafs", "Amiri Quran", "Scheherazade New", serif'
+/** For the verse marker and the surah name, whatever the chosen calligraphy is. */
+const MARKER_FONTS = '"Amiri Quran", "Scheherazade New", serif'
+
+const MAX_TAFSIR_LINES = 4
 
 export interface ReelStyle {
   background: BackgroundOption
@@ -88,7 +92,6 @@ export async function loadReelFonts(calligraphyStyle: string): Promise<void> {
   const latin = 'Juz 1 @a'
   const requests: Array<[string, string]> = [
     [`58px ${getCalligraphyFont(calligraphyStyle).family}`, arabic],
-    ['58px "UthmanicHafs"', arabic],
     ['58px "Amiri Quran"', arabic],
     ['58px "Scheherazade New"', arabic],
     ['500 18px "Reem Kufi"', arabic],
@@ -160,9 +163,19 @@ function wrap(words: string[], maxWidth: number, measure: (words: string[]) => n
   return lines
 }
 
-const wrapText = (ctx: Ctx, text: string, maxWidth: number): string[] =>
-  wrap(text.split(/\s+/).filter(Boolean), maxWidth, (words) => ctx.measureText(words.join(' ')).width)
-    .map((words) => words.join(' '))
+/** Long texts can be limited: the last line is then cut at a word, with "…". */
+function wrapText(ctx: Ctx, text: string, maxWidth: number, maxLines = Infinity): string[] {
+  const words = text.split(/\s+/).filter(Boolean)
+  const measure = (line: string[]) => ctx.measureText(line.join(' ')).width
+  const lines = wrap(words, maxWidth, measure)
+  if (lines.length > maxLines) {
+    const last = lines[maxLines - 1]
+    const withDots = () => [...last.slice(0, -1), `${last[last.length - 1].replace(/[،؛,.:;]+$/, '')}…`]
+    while (last.length > 1 && measure(withDots()) > maxWidth) last.pop()
+    lines.splice(maxLines - 1, Infinity, withDots())
+  }
+  return lines.map((line) => line.join(' '))
+}
 
 const hasArabic = (text: string) => /[\u0600-\u06FF]/.test(text)
 
@@ -411,7 +424,7 @@ function drawVerse(
   let barLimit: number | undefined
 
   const translation = style.showTranslation
-    ? (content.translation ?? verse.translations?.[0]?.text?.replace(/<[^>]+>/g, '') ?? '')
+    ? (content.translation ?? cleanHtml(verse.translations?.[0]?.text))
     : ''
   if (translation) {
     const size = minimal ? 28 : 34
@@ -427,16 +440,14 @@ function drawVerse(
     if (!minimal) barLimit = y + (translationLines.length - 1) * size * 1.5 + size * 0.55
   }
 
-  const tafsir = style.showTafsir ? (verse.translations?.[1]?.text?.replace(/<[^>]+>/g, '') ?? '') : ''
-  if (tafsir) {
+  if (style.showTafsir && verse.tafsir) {
     const size = minimal ? 20 : 24
     ctx.fillStyle = 'rgba(212,175,55,0.75)'
     ctx.font = `${size}px "Scheherazade New", "Noto Naskh Arabic", "Amiri", serif`
     ctx.textAlign = 'center'
     ctx.direction = 'rtl'
     blur(8)
-    wrapText(ctx, tafsir, PAGE_WIDTH - 120)
-      .slice(0, 4)
+    wrapText(ctx, verse.tafsir, PAGE_WIDTH - 120, MAX_TAFSIR_LINES)
       .forEach((line, i) => ctx.fillText(line, PAGE_WIDTH / 2, bottom + 20 + i * size * 1.8))
   }
 

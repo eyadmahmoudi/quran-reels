@@ -12,8 +12,11 @@ import { LoadingOverlay } from './loading-overlay'
 import { IslamicPatternBg } from './islamic-pattern-bg'
 
 export function MainStage() {
-  const { config, verses } = useReel()
+  const { config, verses, versesStatus, tafsirStatus } = useReel()
   const { isGenerating, progress, error } = useGenerator()
+  const message = error
+    ?? (versesStatus === 'failed' ? 'تعذّر تحميل الآيات. تحقق من الاتصال ثم أعد اختيار السورة.' : null)
+    ?? (tafsirStatus === 'failed' ? 'تعذّر تحميل التفسير، سيظهر الفيديو بدونه.' : null)
   const style = useMemo(() => buildReelStyle(config), [config])
   const size = useExportSize()
 
@@ -70,10 +73,14 @@ export function MainStage() {
             )}
           </div>
 
-          {error && (
-            <div className="absolute -bottom-12 left-0 right-0 mx-auto flex w-fit items-center gap-2 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-[12px] text-destructive">
-              <AlertCircle className="h-3.5 w-3.5" />
-              {error}
+          {message && (
+            <div
+              role="alert"
+              dir="auto"
+              className="absolute -bottom-12 left-0 right-0 mx-auto flex w-fit items-center gap-2 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-[12px] text-destructive"
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              {message}
             </div>
           )}
         </div>

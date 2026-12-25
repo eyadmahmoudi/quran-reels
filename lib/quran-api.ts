@@ -6,6 +6,7 @@ import type {
   VerseTimings,
   TranslationResource,
 } from './quran-types'
+import { cleanHtml } from './clean-text'
 
 const API_BASE = 'https://api.quran.com/api/v4'
 
@@ -32,7 +33,6 @@ export async function fetchVerses(
     startVerse?: number
     endVerse?: number
     translationId?: number
-    tafsirId?: number
     perPage?: number
   }
 ): Promise<Verse[]> {
@@ -45,11 +45,6 @@ export async function fetchVerses(
 
   if (options?.translationId) {
     params.set('translations', String(options.translationId))
-  }
-  if (options?.tafsirId) {
-    // Tafsir comes through the same translations param as a comma-separated list
-    const existing = params.get('translations') || ''
-    params.set('translations', existing ? `${existing},${options.tafsirId}` : String(options.tafsirId))
   }
 
   const res = await fetch(`${API_BASE}/verses/by_chapter/${surahId}?${params}`)
@@ -68,6 +63,25 @@ export async function fetchVerses(
   }
 
   return verses
+}
+
+/** Tafsir Muyassar (Arabic) on Quran.com. The settings name it as the source. */
+const TAFSIR_MUYASSAR = 16
+
+const loadedTafsirs = new Map<string, string>()
+
+/** The tafsir of one verse, as plain text. */
+export async function fetchTafsir(verseKey: string): Promise<string> {
+  const loaded = loadedTafsirs.get(verseKey)
+  if (loaded) return loaded
+  const res = await fetch(`${API_BASE}/tafsirs/${TAFSIR_MUYASSAR}/by_ayah/${verseKey}`, {
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!res.ok) throw new Error(`Failed to fetch the tafsir of ${verseKey}`)
+  const text = cleanHtml((await res.json()).tafsir?.text)
+  if (!text) throw new Error(`The tafsir of ${verseKey} is empty`)
+  loadedTafsirs.set(verseKey, text)
+  return text
 }
 
 // Fetch available recitations

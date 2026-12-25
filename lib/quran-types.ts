@@ -47,6 +47,8 @@ export interface Verse {
   juz_number: number
   words?: Word[]
   translations?: Translation[]
+  /** التفسير الميسر, as plain text. Only loaded when it is shown. */
+  tafsir?: string
   audio?: VerseAudio
 }
 
@@ -142,9 +144,9 @@ export const CALLIGRAPHY_STYLES: CalligraphyOption[] = [
   },
   {
     id: 'uthmanic-hafs',
-    name: 'Uthmanic Hafs',
-    arabicName: 'عثماني حفص',
-    fontFamily: '"UthmanicHafs", "Amiri Quran", serif',
+    name: 'Amiri Quran',
+    arabicName: 'أميري قرآن',
+    fontFamily: '"Amiri Quran", serif',
     style: 'Traditional Mushaf',
     category: 'naskh',
   },
@@ -218,13 +220,6 @@ export interface ReelConfig {
   showTafsir: boolean                  // show tafsir explanation below translation
   showJuzProgress: boolean             // show Juz/Hizb progress indicator
 }
-
-// ── Tafsir Resources (Quran.com API v4) ──────────────────────────
-export const TAFSIR_RESOURCES = [
-  { id: 151, name: 'Tafsir As-Sa\'di', language: 'Arabic' },
-  { id: 169, name: 'Tafsir Ibn Kathir (Ar)', language: 'Arabic' },
-  { id: 170, name: 'Tafsir Muyassar (Ar)', language: 'Arabic' },
-]
 
 export interface BackgroundOption {
   id: string

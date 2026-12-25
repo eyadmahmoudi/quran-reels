@@ -1,5 +1,4 @@
-const VIDEO_WIDTH = 1080
-const MAX_TEXT_WIDTH = VIDEO_WIDTH - 100
+/** Splits long verses, and their translation, into parts that fit the screen. */
 
 export interface VerseChunk {
   text: string
@@ -8,212 +7,150 @@ export interface VerseChunk {
   totalChunks: number
   wordCount: number
   charCount: number
-  endsWithWaqf: boolean // NEW: used by video generator for waqf-aware timing
-}
-
-function countWords(text: string): number {
-  return text.split(' ').filter((w) => w.length > 0).length
-}
-
-function countBaseChars(text: string): number {
-  const stripped = text.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED\u08D3-\u08E1\u08E3-\u08FF\s]/g, '')
-  return stripped.length
-}
-
-// Shared waqf mark list — used in both splitting and tagging
-const WAQF_MARKS = ['ۖ', 'ۗ', 'ۚ', 'ۛ', 'ۙ', 'مۘ', '۩']
-
-export function splitVerseForPreview(verseText: string, maxCharsPerChunk: number = 80): VerseChunk[] {
-  if (!verseText || verseText.length <= maxCharsPerChunk) {
-    return [{
-      text: verseText,
-      isLastChunk: true,
-      chunkIndex: 0,
-      totalChunks: 1,
-      wordCount: countWords(verseText || ''),
-      charCount: countBaseChars(verseText || ''),
-      endsWithWaqf: false,
-    }]
-  }
-
-  const words = verseText.split(' ').filter((w) => w.length > 0)
-  if (words.length <= 2) {
-    return [{
-      text: verseText,
-      isLastChunk: true,
-      chunkIndex: 0,
-      totalChunks: 1,
-      wordCount: words.length,
-      charCount: countBaseChars(verseText),
-      endsWithWaqf: false,
-    }]
-  }
-
-  const chunks: string[] = []
-  let current = ''
-  for (const word of words) {
-    const test = current ? `${current} ${word}` : word
-    if (test.length > maxCharsPerChunk && current) {
-      chunks.push(current)
-      current = word
-    } else {
-      current = test
-    }
-  }
-  if (current) chunks.push(current)
-
-  const numChunks = chunks.length
-  const totalWords = words.length
-  const wordsPerChunk = Math.ceil(totalWords / numChunks)
-  const balanced: VerseChunk[] = []
-  for (let i = 0; i < numChunks; i++) {
-    const start = i * wordsPerChunk
-    const end = Math.min((i + 1) * wordsPerChunk, totalWords)
-    const chunkWords = words.slice(start, end)
-    const chunkStr = chunkWords.join(' ')
-    balanced.push({
-      text: chunkStr,
-      isLastChunk: i === numChunks - 1,
-      chunkIndex: i,
-      totalChunks: numChunks,
-      wordCount: chunkWords.length,
-      charCount: countBaseChars(chunkStr),
-      endsWithWaqf: WAQF_MARKS.some(mark => chunkStr.includes(mark)),
-    })
-  }
-  return balanced
-}
-
-export function splitTranslation(translationText: string, arabicChunks: VerseChunk[]): string[] {
-  if (!translationText || arabicChunks.length <= 1) {
-    return [translationText]
-  }
-
-  const clean = translationText.replace(/<[^>]+>/g, '')
-  const transWords = clean.split(' ').filter((w) => w.length > 0)
-  if (transWords.length === 0) return arabicChunks.map(() => '')
-
-  const totalArabicWords = arabicChunks.reduce((s, c) => s + c.wordCount, 0)
-  if (totalArabicWords === 0) return [clean]
-
-  const result: string[] = []
-  let wordIdx = 0
-  for (let i = 0; i < arabicChunks.length; i++) {
-    const ratio = arabicChunks[i].wordCount / totalArabicWords
-    let count: number
-    if (i === arabicChunks.length - 1) {
-      count = transWords.length - wordIdx
-    } else {
-      count = Math.max(1, Math.round(ratio * transWords.length))
-    }
-    const end = Math.min(wordIdx + count, transWords.length)
-    result.push(transWords.slice(wordIdx, end).join(' '))
-    wordIdx = end
-  }
-
-  while (result.length < arabicChunks.length) {
-    result.push('')
-  }
-
-  return result
+  /** The part ends on a stop sign, so the reciter pauses here. */
+  endsWithWaqf: boolean
 }
 
 /**
- * GRAMMAR & MEANING ALGORITHM (No QDC Timestamps)
- * Splits on Quranic stop marks, prevents splitting on "ولا",
- * and relies on proportional audio duration.
+ * Signs where the text may be cut:
+ *   ۖ ۗ ۚ  stopping is allowed    ۘ  stopping is required
+ *   ۛ      comes in pairs: stop at one of the two, never at both
  *
- * FIX: Orphan protection now only merges truly single-word orphans,
- * and never merges across a waqf boundary (which would destroy the
- * semantic break that the waqf mark represents).
+ * Left out on purpose: ۙ means "do not stop", and ۩ marks a prostration.
  */
-export function splitVerseByWordTimings(
-  verseText: string,
-  segments: any | null, // Ignored entirely
-  maxChars = 90
-): VerseChunk[] {
-  if (!verseText || verseText.trim().length === 0) {
-    return [{
-      text: verseText,
-      isLastChunk: true,
-      chunkIndex: 0,
-      totalChunks: 1,
-      wordCount: 0,
-      charCount: 0,
-      endsWithWaqf: false,
-    }]
+const STOP_SIGNS = /[\u06D6\u06D7\u06D8\u06DA\u06DB]/
+const DO_NOT_STOP = '\u06D9'
+const PAIRED_STOP = '\u06DB'
+const START_OF_HIZB = '\u06DE'
+
+/** In the mushaf text these signs are separate "words" after the real word. */
+const SIGN_ONLY = /^[\u06D6-\u06DC\u06E9]+$/
+
+const MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED\u08D3-\u08E1\u08E3-\u08FF]/g
+
+/** Joining words that belong to what comes next: never cut after them. */
+const NEVER_LAST = new Set([
+  'و', 'ف', 'ب', 'ك', 'ل', 'ولا', 'لا', 'ما', 'يا', 'إن', 'أن', 'هل', 'في', 'من', 'عن', 'على',
+  'إلى', 'حتى', 'أو', 'ثم', 'إنما', 'إلا', 'فلا',
+])
+
+const tokens = (text: string) => text.split(/\s+/).filter(Boolean)
+const countLetters = (text: string) => text.replace(MARKS, '').replace(/\s/g, '').length
+
+interface MushafWord {
+  word: string
+  signs: string[]
+  /** A stop sign follows, and the text can be cut there. */
+  canStop: boolean
+  /** The text must not be cut here, even when it is too long. */
+  mustContinue: boolean
+}
+
+function readWords(text: string): MushafWord[] {
+  const words: MushafWord[] = []
+  for (const token of tokens(text)) {
+    if (words.length > 0 && SIGN_ONLY.test(token)) words[words.length - 1].signs.push(token)
+    else words.push({ word: token, signs: [], canStop: false, mustContinue: false })
   }
 
-  const words = verseText.split(' ').filter(w => w.trim().length > 0)
-  const stripArabicMarks = (value: string) =>
-    value.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED\u08D3-\u08E1\u08E3-\u08FF]/g, '')
-
-  if (words.length <= 2) {
-    return [{
-      text: verseText,
-      isLastChunk: true,
-      chunkIndex: 0,
-      totalChunks: 1,
-      wordCount: words.length,
-      charCount: countBaseChars(verseText),
-      endsWithWaqf: WAQF_MARKS.some(mark => verseText.includes(mark)),
-    }]
+  let pairOpen = false
+  for (const w of words) {
+    const signs = w.signs.join('')
+    if (signs.includes(PAIRED_STOP)) pairOpen = !pairOpen
+    const firstOfPair = signs.includes(PAIRED_STOP) && pairOpen
+    w.mustContinue =
+      signs.includes(DO_NOT_STOP) || firstOfPair ||
+      w.word === START_OF_HIZB || NEVER_LAST.has(w.word.replace(MARKS, ''))
+    w.canStop = STOP_SIGNS.test(signs) && !signs.includes(DO_NOT_STOP) && !firstOfPair
   }
+  return words
+}
 
-  const baseChunks: string[] = []
-  let currentChunkWords: string[] = []
-  let currentChars = 0
+/**
+ * Cuts a verse at its stop signs, and between words when a part gets longer
+ * than `maxChars` letters. Joining the parts gives back the exact verse.
+ */
+export function splitVerse(verseText: string, maxChars = 90): VerseChunk[] {
+  const words = readWords(verseText)
+  const parts: MushafWord[][] = [[]]
+  let letters = 0
 
-  // GRAMMAR GUARD: Never split after these words
-  const dontSplitAfter = ['و', 'ف', 'ب', 'ك', 'ل', 'ولا', 'لا', 'ما', 'يا', 'إن', 'أن', 'هل', 'في', 'من', 'عن', 'على', 'إلى', 'حتى', 'أو', 'ثم', 'إنما', 'إلا', 'فلا']
-
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i]
-    currentChunkWords.push(word)
-    currentChars += countBaseChars(word)
-
-    const cleanWord = stripArabicMarks(word)
-    const hasWaqf = WAQF_MARKS.some(mark => word.includes(mark))
-    const isForbiddenEnd = dontSplitAfter.includes(cleanWord)
-    const isTooLong = currentChars >= maxChars
-
-    if (i === words.length - 1) {
-      baseChunks.push(currentChunkWords.join(' '))
-      break
+  words.forEach((word, i) => {
+    parts[parts.length - 1].push(word)
+    letters += countLetters(word.word)
+    if (i === words.length - 1 || words.length <= 2) return
+    if (word.canStop || (letters >= maxChars && !word.mustContinue)) {
+      parts.push([])
+      letters = 0
     }
+  })
 
-    // Split if we hit a Stop Mark, or if it's getting too long,
-    // BUT NEVER if it's a forbidden connector word like "ولا"
-    if ((hasWaqf || isTooLong) && !isForbiddenEnd) {
-      if (currentChars >= 25 || hasWaqf) {
-        baseChunks.push(currentChunkWords.join(' '))
-        currentChunkWords = []
-        currentChars = 0
+  // One word alone on the screen looks wrong, unless a stop sign asks for it.
+  const last = parts[parts.length - 1]
+  const previous = parts[parts.length - 2]
+  if (previous && last.length === 1 && !previous[previous.length - 1].canStop) {
+    previous.push(...last)
+    parts.pop()
+  }
+
+  return parts.map((part, i) => {
+    const text = parts.length === 1
+      ? verseText
+      : part.map((w) => [w.word, ...w.signs].join(' ')).join(' ')
+    return {
+      text,
+      isLastChunk: i === parts.length - 1,
+      chunkIndex: i,
+      totalChunks: parts.length,
+      wordCount: tokens(text).length,
+      charCount: countLetters(text),
+      endsWithWaqf: part.length > 0 && part[part.length - 1].canStop,
+    }
+  })
+}
+
+/** How good it is to cut a translation after this word: 0 = not at all. */
+function cutQuality(word: string): number {
+  const end = word.replace(/["'”’»)\]]+$/, '')
+  if (/[.!?;:؟؛۔]$/.test(end)) return 2
+  if (/[,،]$/.test(end) || /^[-–—]+$/.test(word) || /[)\]]$/.test(word)) return 1
+  return 0
+}
+
+/**
+ * Divides a translation between the parts of its verse. Every part gets a share
+ * as long as its Arabic text. The cut moves to nearby punctuation when there is
+ * some. All words are kept, once and in order.
+ */
+export function splitTranslation(translation: string, chunks: VerseChunk[]): string[] {
+  if (chunks.length <= 1) return [translation]
+  const words = tokens(translation)
+  const letters = chunks.map((c) => Math.max(1, c.charCount))
+  const total = letters.reduce((sum, n) => sum + n, 0)
+  // How far a cut may move: a third of an average part, at least 2 words.
+  const reach = Math.max(2, Math.round(words.length / chunks.length / 3))
+
+  const cuts = [0]
+  let share = 0
+  for (let i = 0; i < chunks.length - 1; i++) {
+    share += letters[i]
+    const target = Math.round((share / total) * words.length)
+    // Leave at least one word for this part and for each part after it.
+    const min = Math.min(cuts[i] + 1, words.length)
+    const max = Math.max(min, words.length - (chunks.length - 1 - i))
+    let best = Math.min(Math.max(target, min), max)
+    let bestScore = 0
+    for (let cut = Math.max(min, target - reach); cut <= Math.min(max, target + reach); cut++) {
+      const quality = cutQuality(words[cut - 1] ?? '')
+      const score = quality === 0 ? 0 : quality + 1 - Math.abs(cut - target) / (reach + 1)
+      if (score > bestScore) {
+        best = cut
+        bestScore = score
       }
     }
+    cuts.push(best)
   }
+  cuts.push(words.length)
 
-  // ORPHAN PROTECTION (fixed)
-  // Only merge a truly single-word orphan, AND only if the previous chunk
-  // does NOT end on a waqf mark. Merging after a waqf boundary would
-  // destroy the semantic break and cause the ~120-125s desync issue.
-  if (baseChunks.length > 1) {
-    const lastChunk = baseChunks[baseChunks.length - 1]
-    const prevChunk = baseChunks[baseChunks.length - 2]
-    const prevEndsWithWaqf = WAQF_MARKS.some(mark => prevChunk.includes(mark))
-    if (countWords(lastChunk) === 1 && !prevEndsWithWaqf) {
-      baseChunks[baseChunks.length - 2] += ' ' + lastChunk
-      baseChunks.pop()
-    }
-  }
-
-  return baseChunks.map((text, idx) => ({
-    text,
-    isLastChunk: idx === baseChunks.length - 1,
-    chunkIndex: idx,
-    totalChunks: baseChunks.length,
-    wordCount: countWords(text),
-    charCount: countBaseChars(text),
-    endsWithWaqf: WAQF_MARKS.some(mark => text.includes(mark)),
-  }))
+  return chunks.map((_, i) => words.slice(cuts[i], cuts[i + 1]).join(' '))
 }

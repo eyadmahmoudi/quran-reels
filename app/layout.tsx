@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Fraunces, Inter, Amiri, Reem_Kufi, JetBrains_Mono, Scheherazade_New, Noto_Naskh_Arabic, Aref_Ruqaa, Noto_Kufi_Arabic } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import Script from 'next/script'
+import '@fontsource/amiri-quran/arabic.css'
 import './globals.css'
 
 const fraunces = Fraunces({

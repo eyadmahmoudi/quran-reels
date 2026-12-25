@@ -14,10 +14,10 @@ interface GeneratorContextValue extends Omit<ReturnType<typeof useVideoGenerator
 const GeneratorContext = createContext<GeneratorContextValue | null>(null)
 
 export function GeneratorProvider({ children }: { children: ReactNode }) {
-  const { config, verses, isConfigValid } = useReel()
+  const { config, verses, tafsirStatus, isConfigValid } = useReel()
   const { isGenerating, progress, error, generateVideo, cancelGeneration } = useVideoGenerator()
 
-  const canExport = isConfigValid && verses.length > 0 && !isGenerating
+  const canExport = isConfigValid && verses.length > 0 && tafsirStatus !== 'loading' && !isGenerating
   const exportReel = useCallback(() => {
     const options = buildExportOptions(config, verses)
     if (options) void generateVideo(options)

@@ -97,12 +97,6 @@ pointed at the CDN URL instead of `/segments/...`.
 ## Verifying it worked
 
 After committing new files under `public/segments/{reciter}/`, generate
-a video for that reciter and look in the browser console for:
-
-```
-[audio-source] loaded N local pre-computed timings from /segments/.../X.json
-```
-
-The `buildDisplaySegments` log line will then show
-`mode=connected/pause` per boundary instead of `proportional` /
-heuristic warnings.
+a video for that reciter with the Network tab of the browser open. The
+request for `/segments/{reciter}/{surah}.json` must answer 200, and the
+text must change together with the recitation.

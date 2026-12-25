@@ -50,6 +50,7 @@ reaches the server: Vercel → Project → Firewall → add a rule for the path
 | `lib/export-options.ts` | Turns the settings into export options |
 | `lib/verse-chunking.ts` | Splits long verses at stop signs, and their translation |
 | `lib/display-segments.ts` | Decides when each part is on the screen |
+| `lib/prayer-times.ts` | Prayer times, calculated in the browser for the places in `lib/wilayas.ts` |
 | `lib/arabic-search.ts` | Search in the Quran |
 | `app/api/ask/route.ts` | Ask tab, see [scripts/ASK.md](scripts/ASK.md) |
 | `lib/concept-search.ts` | Search by meaning, see [scripts/SEARCH.md](scripts/SEARCH.md) |

@@ -81,6 +81,8 @@ export function AyahSearch() {
   // Search state (exact + concept).
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ResultItem[]>([]);
+  /** All the verses that match, also those the list leaves out. */
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [conceptStatus, setConceptStatus] =
@@ -143,7 +145,10 @@ export function AyahSearch() {
       try {
         if (mode === "exact") {
           const r = await searchAyahs(query);
-          if (myReqId === requestIdRef.current) setResults(r);
+          if (myReqId === requestIdRef.current) {
+            setResults(r.results);
+            setTotal(r.total);
+          }
         } else {
           const r: ConceptSearchResult[] = await searchByConcept(
             query,
@@ -493,10 +498,11 @@ export function AyahSearch() {
 
               {!loading && results.length > 0 && (
                 <div className="p-2">
-                  <div className="px-2 py-1.5 text-xs font-medium text-ink-tertiary">
+                  <div className="px-2 py-1.5 text-xs font-medium text-ink-tertiary" dir="rtl">
                     {isConcept
-                      ? `Top ${results.length} verses by relevance`
-                      : "Search results"}
+                      ? `أقرب الآيات: ${results.length}`
+                      : `عدد الآيات: ${total}` +
+                        (total > results.length ? ` (تظهر أول ${results.length})` : "")}
                   </div>
                   <div className="mt-1 flex flex-col gap-1">
                     {results.map((result) => {

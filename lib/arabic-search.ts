@@ -1,323 +1,179 @@
-// lib/arabic-search.ts
-// Arabic text normalizer with Uthmani → modern Arabic matching support.
-//
-// KEY FIXES (v5):
-// 1. SUPERSCRIPT ALEF (U+0670 ـٰ): Converted to ا BEFORE stripping diacritics.
-// 2. TATWEEL/KASHIDA (U+0640 ـ): Stripped as diacritic — purely visual.
-// 3. MORPHOLOGICAL NORMALIZATION (ون↔ين): Arabic sound masculine plurals
-//    alternate between nominative ـون and genitive/accusative ـين.
-//    e.g. الصابرون (nom.) ↔ الصابرين (gen.) — both mean "the patient".
-//    normalizeMorpho() unifies these to enable cross-case matching.
-// 4. MULTI-WORD SEARCH: searchQuranMulti() splits multi-word queries and
-//    finds verses containing ALL words (AND logic), not just the full phrase.
-//    e.g. "جزاء الصابرين" → find verses with BOTH "جزاء" AND "الصابرين/الصابرون".
-
-const TASHKEEL_REGEX = /[\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF]/g;
-//                              ^^^^^
-//  U+0640 (TATWEEL/KASHIDA) — purely visual stretching, no phonetic value
-
 /**
- * Strip all diacritics (tashkeel) AND tatweel from text.
- * Converts superscript alef (ـٰ) to regular alef (ا) first,
- * then removes remaining diacritical marks and tatweel.
- */
-export function normalizeBase(text: string): string {
-  return text
-    .replace(/\u0670/g, 'ا') // dagger alef → real alef BEFORE stripping
-    .replace(TASHKEEL_REGEX, '');
-}
-
-/**
- * Fuzzy normalization: strips diacritics+tatweel, unifies alef variants,
- * ta marbuta → ha, alif maqsurah/yah → yah.
- * Also handles dagger alef → regular alef.
- */
-export function normalizeAlefFuzzy(text: string): string {
-  return text
-    .replace(/\u0670/g, 'ا') // dagger alef → real alef BEFORE stripping
-    .replace(TASHKEEL_REGEX, '')
-    .replace(/[ٱأإآ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/[ىي]/g, 'ي');
-}
-
-/**
- * Morphological normalization: extends fuzzy normalization with
- * Arabic sound plural suffix normalization (ون↔ين).
+ * Arabic search in the Quran. Server only: it holds the whole text.
  *
- * In Arabic, sound masculine plurals change their suffix based on
- * grammatical case:
- *   - Nominative (رفع): ـون  (e.g., الصابرون = the patient, nom.)
- *   - Genitive/Accusative (جر/نصب): ـين  (e.g., الصابرين = the patient, gen.)
- *
- * Both forms refer to the SAME concept. By normalizing ون→ين at word
- * boundaries, we enable search queries using one form to find verses
- * using the other form.
- *
- * We use a space/end-of-string lookahead to avoid false positives
- * (e.g., "عون" meaning "help" should NOT become "عين").
+ * Search works word by word. The mushaf writes many words with a small alef
+ * (ٱلرَّحْمَـٰنِ) that people type as الرحمن, or as a full alef (ٱلْعَـٰلَمِينَ → العالمين).
+ * So every mushaf word is compared in both spellings.
  */
-export function normalizeMorpho(text: string): string {
-  return normalizeAlefFuzzy(text)
-    .replace(/ون(?=\s|$|،|\.|؛|:)/g, 'ين'); // ون→ين at word boundaries only
+
+import quran from 'quran-json/dist/quran.json'
+
+const MARKS = /[\u0610-\u061A\u0640\u064B-\u065F\u06D6-\u06ED\u08D3-\u08FF\u200c-\u200f]/g
+
+const letters = (s: string) => s
+  .replace(/آ|ءا/g, 'ا').replace(/[ٱأإ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+  .replace(/ء/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/وو/g, 'و').replace(/يي/g, 'ي')
+
+/** Two spellings of a mushaf word: small alef written out, or left out. */
+export function forms(word: string): string[] {
+  const w = word.replace(/و\u0670/g, '\u0670').replace(/ى\u0670/g, 'ى').replace(/\u0640/g, '')
+  const a = letters(w.replace(/\u0670/g, 'ا').replace(MARKS, ''))
+  const b = letters(w.replace(/\u0670/g, '').replace(MARKS, ''))
+  return [...new Set([a, b])].filter(Boolean)
 }
 
-/**
- * Concat normalization: morphological + remove all whitespace.
- * Used as a last-resort match when strict, fuzzy, and morpho all fail.
- */
-export function normalizeConcat(text: string): string {
-  return normalizeMorpho(text).replace(/\s+/g, '');
-}
-
-/**
- * Build a base-string → original-position index map.
- * This allows us to find matches in the normalized text and then
- * highlight the correct span in the original Uthmani text.
- */
-export function buildIndexMap(text: string): { base: string; map: number[] } {
-  // Pre-process: replace superscript alef with regular alef (1-to-1 swap)
-  const preprocessed = text.replace(/\u0670/g, 'ا');
-
-  let base = '';
-  const map: number[] = [];
-  for (let i = 0; i < preprocessed.length; i++) {
-    const char = preprocessed[i];
-    if (!TASHKEEL_REGEX.test(char)) {
-      base += char;
-      map.push(i);
-    }
-  }
-  return { base, map };
-}
-
-// ── Quran Index & Search ──────────────────────────────────────────────────
+export const queryWords = (q: string): string[] =>
+  letters(q.replace(/\u0670/g, '').replace(MARKS, ''))
+    .replace(/(^|\s)يا\s+/g, '$1يا').trim().split(/\s+/).filter(Boolean)
+    .map((w) => w.replace(/^([وفبك]?)الليل/, '$1اليل'))
 
 interface IndexedVerse {
-  surahId: number
-  verseId: number
+  key: string
   text: string
-  base: string
-  fuzzy: string
-  morpho: string
-  concat: string
-  baseMap: number[]
+  /** The verse cut at its spaces, stop signs included. */
+  tokens: string[]
+  /** Real words only: their spellings, and their place in `tokens`. */
+  words: Array<{ forms: string[]; token: number }>
 }
 
-let indexPromise: Promise<IndexedVerse[]> | null = null
+let index: IndexedVerse[] | undefined
 
-export async function getQuranIndex(): Promise<IndexedVerse[]> {
-  if (!indexPromise) {
-    indexPromise = (async () => {
-      const res = await fetch(
-        'https://cdn.jsdelivr.net/npm/quran-json@3.1.2/dist/quran.json',
-        { cache: 'force-cache' },
-      )
-      if (!res.ok) throw new Error('Failed to fetch Quran dataset')
-      const data: Array<{ id: number; verses: Array<{ id: number; text: string }> }> =
-        await res.json()
-
-      const out: IndexedVerse[] = []
-      for (const surah of data) {
-        for (const verse of surah.verses) {
-          const { base, map } = buildIndexMap(verse.text)
-          out.push({
-            surahId: surah.id,
-            verseId: verse.id,
-            text: verse.text,
-            base,
-            fuzzy: normalizeAlefFuzzy(verse.text),
-            morpho: normalizeMorpho(verse.text),
-            concat: normalizeConcat(verse.text),
-            baseMap: map,
-          })
-        }
+function getIndex(): IndexedVerse[] {
+  index ??= quran.flatMap((surah) =>
+    surah.verses.map(({ id, text }) => {
+      const tokens = text.split(' ')
+      return {
+        key: `${surah.id}:${id}`,
+        text,
+        tokens,
+        // A token without letters is a stop sign, not a word.
+        words: tokens.map((t, token) => ({ forms: forms(t), token })).filter((w) => w.forms.length > 0),
       }
-      return out
-    })().catch((err) => {
-      indexPromise = null
-      throw err
-    })
+    }),
+  )
+  return index
+}
+
+type Test = (form: string) => boolean
+
+const exactTests = (query: string[]): Test[] => query.map((q) => (form) => form === q)
+
+/** The two ends of a phrase can be parts of words; the middle must be exact. */
+const partialTests = (query: string[]): Test[] => query.map((q, i) => (form) => {
+  if (query.length === 1) return form.includes(q)
+  if (i === 0) return form.endsWith(q)
+  if (i === query.length - 1) return form.startsWith(q)
+  return form === q
+})
+
+/** Places in the verse where all the words follow each other. */
+function findPhrase(verse: IndexedVerse, tests: Test[]): Array<[first: number, last: number]> {
+  const found: Array<[number, number]> = []
+  for (let i = 0; i + tests.length <= verse.words.length; i++) {
+    if (tests.every((test, j) => verse.words[i + j].forms.some(test))) {
+      found.push([i, i + tests.length - 1])
+      i += tests.length - 1
+    }
   }
-  return indexPromise
+  return found
+}
+
+/** Puts whole words between <mark> tags. */
+function highlight(verse: IndexedVerse, places: Array<[number, number]>): string {
+  const tokens = [...verse.tokens]
+  for (const [first, last] of places) {
+    const from = verse.words[first].token
+    const to = verse.words[last].token
+    tokens[from] = `<mark>${tokens[from]}`
+    tokens[to] = `${tokens[to]}</mark>`
+  }
+  return tokens.join(' ')
 }
 
 export interface SearchHit {
   verse_key: string
+  /** The verse, with the words that match between <mark> tags. */
   text: string
+  /** Every word matches completely. */
   strict: boolean
-  score: number  // Higher = better match. strict=3, morpho=2, fuzzy=1, concat=0.5
+}
+
+export interface SearchResult {
+  /** All the verses that match, also those left out of `hits`. */
+  total: number
+  /** Exact matches first, then partial ones, both in the order of the Quran. */
+  hits: SearchHit[]
+}
+
+/** Finds the verses that contain the query as a phrase. */
+export function searchQuran(query: string, maxResults = 40): SearchResult {
+  const words = queryWords(query)
+  if (words.join('').length < 2) return { total: 0, hits: [] }
+
+  const exact: SearchHit[] = []
+  const partial: SearchHit[] = []
+  for (const verse of getIndex()) {
+    let places = findPhrase(verse, exactTests(words))
+    const strict = places.length > 0
+    if (!strict) places = findPhrase(verse, partialTests(words))
+    if (places.length === 0) continue
+    ;(strict ? exact : partial).push({ verse_key: verse.key, text: highlight(verse, places), strict })
+  }
+  return { total: exact.length + partial.length, hits: [...exact, ...partial].slice(0, maxResults) }
+}
+
+/** Words that say nothing about the subject of a question. */
+const STOP_WORDS = new Set([
+  'في من إلى على عن مع هو هي هم أن إن لا لم لن قد ما ماذا هذا هذه ذلك تلك التي الذي الذين',
+  'هل كم كيف أين متى لماذا لما أي أية ثم أو أم بل لكن كل أنا أنت نحن عند بعد قبل بين',
+  'حكم معنى آية آيات سورة سور القرآن قال قالوا كان يجوز',
+].flatMap((line) => line.split(' ').flatMap(queryWords)))
+
+export interface RankedHit extends SearchHit {
+  /** 3 = exact phrase, 2 = partial phrase, 0–1 = share of the words found. */
+  score: number
 }
 
 /**
- * Single-term search across all normalization tiers.
- * Used for each expanded search term individually.
+ * Finds verses for a question. The words do not have to follow each other:
+ * verses with the phrase come first, then those with the most words. A rare
+ * word counts more than a common one.
  */
-export async function searchQuran(
-  query: string,
-  maxResults = 30,
-): Promise<SearchHit[]> {
-  if (!query || query.trim().length < 2) return []
+export function searchQuranMulti(query: string, maxResults = 30): RankedHit[] {
+  const phrase = searchQuran(query, maxResults).hits
+    .map((hit): RankedHit => ({ ...hit, score: hit.strict ? 3 : 2 }))
+  const words = [...new Set(queryWords(query))].filter((w) => w.length > 1 && !STOP_WORDS.has(w))
+  if (words.length === 0 || phrase.length >= maxResults) return phrase
 
-  const raw = query.trim()
-  const index = await getQuranIndex()
-  const qBase = normalizeBase(raw)
-  const qFuzzy = normalizeAlefFuzzy(raw)
-  const qMorpho = normalizeMorpho(raw)
-  const qConcat = normalizeConcat(raw)
+  const all = getIndex()
+  const tests = words.map((q): Test => {
+    // A short word matches inside almost anything, so it must be exact.
+    if (q.length < 3) return (form) => form === q
+    // الصابرون and الصابرين are the same word in another case.
+    const stem = q.length > 4 ? q.replace(/(ون|ين)$/, '') : q
+    return (form) => form.includes(stem)
+  })
+  const matches = all
+    .map((verse) => ({
+      verse,
+      places: tests.map((test) => verse.words.findIndex((w) => w.forms.some(test))),
+    }))
+    .filter(({ places }) => places.some((i) => i >= 0))
+  const weights = words.map((_, w) => {
+    const count = matches.filter(({ places }) => places[w] >= 0).length
+    return count > 0 ? Math.log(1 + all.length / count) : 0
+  })
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0)
 
-  if (qBase.length < 2 && qFuzzy.length < 2 && qMorpho.length < 2 && qConcat.length < 2) return []
-
-  const hits: SearchHit[] = []
-  const seenKeys = new Map<string, number>() // key → score
-
-  // Tier 1: Strict match (diacritics stripped, alef variants preserved) — score 3
-  if (qBase.length >= 2) {
-    for (const entry of index) {
-      const idx = entry.base.indexOf(qBase)
-      if (idx === -1) continue
-      const vk = `${entry.surahId}:${entry.verseId}`
-      if (seenKeys.has(vk)) continue
-      seenKeys.set(vk, 3)
-      hits.push({ verse_key: vk, text: entry.text, strict: true, score: 3 })
-      if (hits.length >= maxResults) break
-    }
-  }
-
-  // Tier 2: Morphological match (ون↔ien unified) — score 2
-  // This is NEW and bridges the gap between الصابرون and الصابرين
-  if (hits.length < 5 && qMorpho.length >= 2) {
-    for (const entry of index) {
-      if (hits.length >= maxResults) break
-      if (!entry.morpho.includes(qMorpho)) continue
-      const vk = `${entry.surahId}:${entry.verseId}`
-      if (seenKeys.has(vk)) continue
-      seenKeys.set(vk, 2)
-      hits.push({ verse_key: vk, text: entry.text, strict: false, score: 2 })
-    }
-  }
-
-  // Tier 3: Fuzzy match (alef-unified, ta→ha, ya↔alif maqsurah) — score 1
-  if (hits.length < 5 && qFuzzy.length >= 2) {
-    for (const entry of index) {
-      if (hits.length >= maxResults) break
-      if (!entry.fuzzy.includes(qFuzzy)) continue
-      const vk = `${entry.surahId}:${entry.verseId}`
-      if (seenKeys.has(vk)) continue
-      seenKeys.set(vk, 1)
-      hits.push({ verse_key: vk, text: entry.text, strict: false, score: 1 })
-    }
-  }
-
-  // Tier 4: Concat match (spaces removed, last resort) — score 0.5
-  if (hits.length === 0 && qConcat.length >= 2) {
-    for (const entry of index) {
-      if (hits.length >= maxResults) break
-      if (!entry.concat.includes(qConcat)) continue
-      const vk = `${entry.surahId}:${entry.verseId}`
-      if (seenKeys.has(vk)) continue
-      seenKeys.set(vk, 0.5)
-      hits.push({ verse_key: vk, text: entry.text, strict: false, score: 0.5 })
-    }
-  }
-
-  return hits
-}
-
-/**
- * Multi-word search: splits the query into individual words and finds
- * verses that contain ALL words (AND logic). This is essential for
- * queries like "جزاء الصابرين" where the two words never appear adjacent
- * in any single verse, but verse 39:10 contains both concepts
- * ("يوفى الصابرون أجرهم بغير حساب").
- *
- * Returns results sorted by relevance (number of matched words × score tier).
- */
-export async function searchQuranMulti(
-  query: string,
-  maxResults = 30,
-): Promise<SearchHit[]> {
-  if (!query || query.trim().length < 2) return []
-
-  const raw = query.trim()
-
-  // First try as a single phrase (the original behavior)
-  const phraseResults = await searchQuran(raw, maxResults)
-
-  // Split into words, filtering out common Arabic stop words
-  const stopWords = new Set([
-    'في', 'من', 'إلى', 'على', 'عن', 'مع', 'هو', 'هي', 'أن', 'إن',
-    'لا', 'لم', 'لن', 'قد', 'ما', 'هذا', 'هذه', 'ذلك', 'التي', 'الذي',
-    'هل', 'كم', 'كيف', 'أين', 'متى', 'لماذا', 'لما', 'أي',
-    'و', 'ف', 'ب', 'ل', 'ثم', 'أو', 'أم', 'بل', 'لكن',
-    'is', 'the', 'a', 'an', 'of', 'in', 'to', 'for', 'and', 'or',
-  ])
-
-  const words = raw
-    .split(/\s+/)
-    .filter((w) => w.length >= 2 && !stopWords.has(w))
-
-  // If only one word after filtering, phrase results are sufficient
-  if (words.length < 2) return phraseResults
-
-  // For multi-word queries, find verses matching ALL words
-  const index = await getQuranIndex()
-  const wordResults: Map<string, { totalScore: number; matchCount: number; text: string; bestStrict: boolean }> = new Map()
-
-  for (const word of words) {
-    const hits = await searchQuran(word, 100) // Get more hits per word for intersection
-    for (const hit of hits) {
-      const existing = wordResults.get(hit.verse_key)
-      if (existing) {
-        existing.totalScore += hit.score
-        existing.matchCount++
-        if (hit.strict) existing.bestStrict = true
-      } else {
-        wordResults.set(hit.verse_key, {
-          totalScore: hit.score,
-          matchCount: 1,
-          text: hit.text,
-          bestStrict: hit.strict,
-        })
-      }
-    }
-  }
-
-  // Filter to verses matching ALL query words
-  const allWordHits: SearchHit[] = []
-  for (const [vk, data] of wordResults) {
-    if (data.matchCount >= words.length) {
-      allWordHits.push({
-        verse_key: vk,
-        text: data.text,
-        strict: data.bestStrict,
-        score: data.totalScore * data.matchCount, // Boost verses matching more words
-      })
-    }
-  }
-
-  // Sort by score descending
-  allWordHits.sort((a, b) => b.score - a.score)
-
-  // Merge: multi-word hits first (more relevant), then phrase hits
-  const seenKeys = new Set<string>()
-  const merged: SearchHit[] = []
-
-  for (const hit of allWordHits.slice(0, maxResults)) {
-    if (!seenKeys.has(hit.verse_key)) {
-      seenKeys.add(hit.verse_key)
-      merged.push(hit)
-    }
-  }
-
-  // Add phrase results as fallback
-  for (const hit of phraseResults) {
-    if (merged.length >= maxResults) break
-    if (!seenKeys.has(hit.verse_key)) {
-      seenKeys.add(hit.verse_key)
-      merged.push(hit)
-    }
-  }
-
-  return merged
+  const known = new Set(phrase.map((hit) => hit.verse_key))
+  const ranked = matches
+    .filter(({ verse }) => !known.has(verse.key))
+    .map(({ verse, places }): RankedHit => ({
+      verse_key: verse.key,
+      text: verse.text,
+      strict: false,
+      score: weights.reduce((sum, w, i) => sum + (places[i] >= 0 ? w : 0), 0) / totalWeight,
+    }))
+    .sort((a, b) => b.score - a.score)
+  return [...phrase, ...ranked].slice(0, maxResults)
 }

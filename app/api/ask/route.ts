@@ -15,14 +15,7 @@
 // - Surah names in Arabic: added Arabic surah names alongside English
 
 import { NextRequest, NextResponse } from 'next/server'
-import {
-  searchQuranMulti,
-  getQuranIndex,
-  normalizeBase,
-  normalizeAlefFuzzy,
-  normalizeMorpho,
-  buildIndexMap,
-} from '@/lib/arabic-search'
+import { searchQuranMulti } from '@/lib/arabic-search'
 
 export const runtime = 'nodejs'
 
@@ -375,9 +368,7 @@ export async function POST(req: NextRequest) {
   // 2. MULTI-WORD lexical search (no HTTP fetch!)
   //    Each term is searched individually using searchQuranMulti,
   //    which splits multi-word terms and finds verses containing ALL words.
-  const lexicalLists = await Promise.all(
-    terms.map((t) => searchQuranMulti(t)),
-  )
+  const lexicalLists = terms.map((t) => searchQuranMulti(t))
 
   // 3. Merge: Lexical hits FIRST (exact keyword matches),
   //    then client semantic candidates SECOND.
@@ -386,23 +377,10 @@ export async function POST(req: NextRequest) {
   const seen = new Set<string>()
   const merged: Array<{ vk: string; ar: string; tr: string; score: number }> = []
 
-  // Collect all lexical hits with their scores
-  // BONUS: If a verse contains the original question as a substring,
-  // give it a massive score boost (exact phrase match).
-  const qBaseNorm = normalizeBase(question)
-  const qMorphoNorm = normalizeMorpho(question)
-
-  for (const list of lexicalLists) {
+  // Verses that contain the question itself as a phrase go first.
+  for (const [i, list] of lexicalLists.entries()) {
     for (const h of list) {
-      // Exact phrase bonus: check if the verse contains the full question text
-      let bonusScore = h.score
-      const verseBase = normalizeBase(h.text)
-      const verseMorpho = normalizeMorpho(h.text)
-      if (qBaseNorm.length >= 4 && verseBase.includes(qBaseNorm)) {
-        bonusScore += 10  // Massive boost for exact phrase match in strict tier
-      } else if (qMorphoNorm.length >= 4 && verseMorpho.includes(qMorphoNorm)) {
-        bonusScore += 8   // Strong boost for morphological phrase match
-      }
+      const bonusScore = h.score + (terms[i] === question && h.score >= 2 ? 10 : 0)
 
       if (seen.has(h.verse_key)) {
         const existing = merged.find((m) => m.vk === h.verse_key)

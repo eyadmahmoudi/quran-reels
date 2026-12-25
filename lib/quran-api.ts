@@ -294,17 +294,17 @@ export function calculateTotalDuration(
   return last.timestamp_to - first.timestamp_from
 }
 
-export async function searchAyahs(query: string) {
-  if (!query || query.trim() === '') return []
-  try {
-    const res = await fetch(`/api/search?q=${encodeURIComponent(query.trim())}`)
-    if (!res.ok) throw new Error('Search failed')
-    const data = await res.json()
-    return data.results || []
-  } catch (err) {
-    console.error('Search error:', err)
-    return []
-  }
+export interface AyahSearchResult {
+  /** At most 40 verses. The matching words are between <mark> tags. */
+  results: Array<{ verse_key: string; text: string; strict: boolean }>
+  /** All the verses that match. */
+  total: number
+}
+
+export async function searchAyahs(query: string): Promise<AyahSearchResult> {
+  const res = await fetch(`/api/search?q=${encodeURIComponent(query.trim())}`)
+  if (!res.ok) throw new Error(`Search failed: HTTP ${res.status}`)
+  return res.json()
 }
 
 // Concept / semantic search lives in `lib/concept-search.ts` — it runs

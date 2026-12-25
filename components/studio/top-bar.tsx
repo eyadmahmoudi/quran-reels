@@ -1,7 +1,6 @@
 'use client'
 
 import { Download, Loader2, X } from 'lucide-react'
-import { useReel } from '@/lib/reel-context'
 import { useGenerator } from './generator-context'
 import { cn } from '@/lib/utils'
 import { MobileSidebarSheet } from './mobile-sidebar-sheet'
@@ -24,27 +23,7 @@ function StarMark({ className }: { className?: string }) {
 }
 
 export function TopBar() {
-  const { config, verses, isConfigValid } = useReel()
-  const { isGenerating, progress, generateVideo, cancelGeneration } = useGenerator()
-
-  const canGenerate = isConfigValid && verses.length > 0 && !isGenerating
-
-  const handleGenerate = async () => {
-    if (!config.surah || !config.background) return
-    await generateVideo({
-      verses,
-      background: config.background,
-      showTranslation: config.showTranslation,
-      surahName: config.surah.name_arabic,
-      reciterFolder: config.reciterFolder || 'Abdul_Basit_Mujawwad_128kbps',
-      qdcRecitationId: config.qdcRecitationId ?? null,
-      surahId: config.surah.id,
-      startVerse: config.startVerse,
-      endVerse: config.endVerse,
-      displayMode: config.displayMode ?? 'minimal',
-      includeIstiadha: config.includeIstiadha,
-    })
-  }
+  const { isGenerating, progress, canExport, exportReel, cancelGeneration } = useGenerator()
 
   return (
     <header className="relative z-40 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border-subtle bg-canvas px-4 sm:px-6 lg:h-16">
@@ -96,12 +75,12 @@ export function TopBar() {
         ) : (
           <button
             type="button"
-            onClick={handleGenerate}
-            disabled={!canGenerate}
+            onClick={exportReel}
+            disabled={!canExport}
             className={cn(
               'group relative hidden h-10 items-center gap-2 rounded-[10px] px-5 text-[14px] font-medium transition-all duration-150 ease-out lg:inline-flex',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[color:var(--accent-ring)] focus-visible:ring-offset-canvas',
-              canGenerate
+              canExport
                 ? 'bg-accent-primary text-white shadow-sm hover:-translate-y-[1px] hover:bg-accent-hover hover:shadow-md active:translate-y-0 active:shadow-sm'
                 : 'cursor-not-allowed bg-muted-bg text-ink-disabled',
             )}

@@ -1,32 +1,11 @@
 'use client'
 
 import { Download, Loader2, X } from 'lucide-react'
-import { useReel } from '@/lib/reel-context'
 import { useGenerator } from './generator-context'
 import { cn } from '@/lib/utils'
 
 export function MobileActionBar() {
-  const { config, verses, isConfigValid } = useReel()
-  const { isGenerating, progress, generateVideo, cancelGeneration } = useGenerator()
-
-  const canGenerate = isConfigValid && verses.length > 0 && !isGenerating
-
-  const handleGenerate = async () => {
-    if (!config.surah || !config.background) return
-    await generateVideo({
-      verses,
-      background: config.background,
-      showTranslation: config.showTranslation,
-      surahName: config.surah.name_arabic,
-      reciterFolder: config.reciterFolder || 'Abdul_Basit_Mujawwad_128kbps',
-      qdcRecitationId: config.qdcRecitationId ?? null,
-      surahId: config.surah.id,
-      startVerse: config.startVerse,
-      endVerse: config.endVerse,
-      displayMode: config.displayMode ?? 'minimal',
-      includeIstiadha: config.includeIstiadha,
-    })
-  }
+  const { isGenerating, progress, canExport, exportReel, cancelGeneration } = useGenerator()
 
   return (
     <div
@@ -59,12 +38,12 @@ export function MobileActionBar() {
       ) : (
         <button
           type="button"
-          onClick={handleGenerate}
-          disabled={!canGenerate}
+          onClick={exportReel}
+          disabled={!canExport}
           className={cn(
             'flex h-11 w-full items-center justify-center gap-2 rounded-[10px] text-[14px] font-medium transition-all duration-150 ease-out',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-ring)]',
-            canGenerate
+            canExport
               ? 'bg-accent-primary text-white shadow-sm active:scale-[0.99]'
               : 'cursor-not-allowed bg-muted-bg text-ink-disabled',
           )}

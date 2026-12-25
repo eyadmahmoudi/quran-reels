@@ -1,16 +1,32 @@
 'use client'
 
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
 import { useReel } from '@/lib/reel-context'
+import { buildExportOptions } from '@/lib/export-options'
 import { useVideoGenerator } from '@/hooks/use-video-generator'
 
-type GeneratorContextValue = ReturnType<typeof useVideoGenerator>
+interface GeneratorContextValue extends Omit<ReturnType<typeof useVideoGenerator>, 'generateVideo'> {
+  canExport: boolean
+  /** Exports the current settings. The only way to start an export. */
+  exportReel: () => void
+}
 
 const GeneratorContext = createContext<GeneratorContextValue | null>(null)
 
 export function GeneratorProvider({ children }: { children: ReactNode }) {
-  const { config } = useReel()
-  const value = useVideoGenerator(config)
+  const { config, verses, isConfigValid } = useReel()
+  const { isGenerating, progress, error, generateVideo, cancelGeneration } = useVideoGenerator()
+
+  const canExport = isConfigValid && verses.length > 0 && !isGenerating
+  const exportReel = useCallback(() => {
+    const options = buildExportOptions(config, verses)
+    if (options) void generateVideo(options)
+  }, [config, verses, generateVideo])
+
+  const value = useMemo(
+    () => ({ isGenerating, progress, error, cancelGeneration, canExport, exportReel }),
+    [isGenerating, progress, error, cancelGeneration, canExport, exportReel],
+  )
   return <GeneratorContext.Provider value={value}>{children}</GeneratorContext.Provider>
 }
 

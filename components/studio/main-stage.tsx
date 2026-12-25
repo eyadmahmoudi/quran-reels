@@ -1,7 +1,10 @@
 'use client'
 
+import { useMemo } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { useReel } from '@/lib/reel-context'
+import { buildReelStyle } from '@/lib/export-options'
+import { useExportSize } from '@/hooks/use-export-size'
 import { useGenerator } from './generator-context'
 import { PreviewCanvas } from './preview-canvas'
 import { EmptyState } from './empty-state'
@@ -11,6 +14,8 @@ import { IslamicPatternBg } from './islamic-pattern-bg'
 export function MainStage() {
   const { config, verses } = useReel()
   const { isGenerating, progress, error } = useGenerator()
+  const style = useMemo(() => buildReelStyle(config), [config])
+  const size = useExportSize()
 
   const hasSurah = !!config.surah
   const firstVerse = verses[0]
@@ -41,18 +46,7 @@ export function MainStage() {
             }}
           >
             {showPreview ? (
-              <PreviewCanvas
-                background={config.background}
-                verse={firstVerse}
-                showTranslation={config.showTranslation}
-                displayMode={config.displayMode ?? 'minimal'}
-                surahName={config.surah?.name_arabic ?? ''}
-                watermark={config.watermark}
-                calligraphyStyle={config.calligraphyStyle ?? 'nabi'}
-                showHijriDate={config.showHijriDate}
-                showTafsir={config.showTafsir}
-                showJuzProgress={config.showJuzProgress}
-              />
+              <PreviewCanvas style={style} verse={firstVerse} />
             ) : (
               <EmptyState />
             )}
@@ -62,7 +56,7 @@ export function MainStage() {
 
           {/* Meta line under canvas */}
           <div className="mt-3 flex items-center justify-between text-[11px] text-ink-tertiary">
-            <span className="font-mono tabular-nums">1080 × 1920 · 9:16</span>
+            <span className="font-mono tabular-nums">{size.width} × {size.height} · 9:16</span>
             {hasSurah ? (
               <span className="tabular-nums">
                 <span className="text-ink-secondary">

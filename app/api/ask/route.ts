@@ -8,13 +8,13 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
-import quran from 'quran-json/dist/quran.json'
 import { removeMarks, searchQuranMulti } from '@/lib/arabic-search'
 import { checkAnswer } from '@/lib/ask-answer'
 import { ASK_LIMITS } from '@/lib/ask-limits'
 import { ANSWER_PROMPT, EXPANSION_PROMPT } from '@/lib/ask-prompts'
 import { askGroq, GroqError } from '@/lib/groq'
 import { createRateLimiter, getVisitorIp } from '@/lib/rate-limit'
+import { SURAHS } from '@/lib/surahs'
 import { getVerse } from '@/lib/verses'
 
 export const runtime = 'nodejs'
@@ -95,9 +95,9 @@ function findVerses(question: string, terms: string[], fromBrowser: string[]): s
 /** Without diacritics and cut when long: the model needs the meaning only. */
 function describeVerse(key: string): string {
   const verse = getVerse(key)!
-  const surah = quran[parseInt(key, 10) - 1]
+  const [name, latinName] = SURAHS[parseInt(key, 10) - 1]
   const short = (s: string) => (s.length > 400 ? `${s.slice(0, 400)}…` : s)
-  return `[${key}] (${surah.name} / ${surah.transliteration})\n${short(removeMarks(verse.text))}\n${short(verse.translation)}`
+  return `[${key}] (${name} / ${latinName})\n${short(removeMarks(verse.text))}\n${short(verse.translation)}`
 }
 
 export async function POST(req: NextRequest) {

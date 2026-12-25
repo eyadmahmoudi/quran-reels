@@ -59,6 +59,6 @@ reaches the server: Vercel → Project → Firewall → add a rule for the path
 ## Sources
 
 Verses, translations, tafsir (التفسير الميسر) and word timings: Quran.com API.
-Search text: [quran-json](https://www.npmjs.com/package/quran-json) (CC BY 4.0).
+Search and Ask use the same verses, from `public/embeddings/verses-meta.json`.
 Mushaf font: [Amiri Quran](https://fontsource.org/fonts/amiri-quran) (OFL).
 Audio: Quran.com and EveryAyah.

@@ -8,9 +8,10 @@ export interface VerseText {
   translation: string
 }
 
-const byKey = new Map(
-  meta.verses.map(({ vk, ar, tr }): [string, VerseText] => [vk, { verse_key: vk, text: ar, translation: tr }]),
-)
+/** In the order of the Quran. */
+export const VERSES = meta.verses.map(({ vk, ar, tr }): VerseText => ({ verse_key: vk, text: ar, translation: tr }))
+
+const byKey = new Map(VERSES.map((verse) => [verse.verse_key, verse]))
 
 /** Undefined when the verse does not exist. */
 export const getVerse = (key: string): VerseText | undefined => byKey.get(key)

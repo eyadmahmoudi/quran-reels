@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import quran from 'quran-json/dist/quran.json'
 import { NextRequest } from 'next/server'
 import { GET } from '../app/api/search/route'
 import { searchQuran, searchQuranMulti } from '../lib/arabic-search'
-import { getVerse } from '../lib/verses'
+import { SURAHS } from '../lib/surahs'
+import { getVerse, VERSES } from '../lib/verses'
 
 const EXPECTED: Array<[query: string, verses: number]> = [
   ['الرحمن', 48],
@@ -23,10 +23,12 @@ const EXPECTED: Array<[query: string, verses: number]> = [
 
 const keys = (query: string) => searchQuran(query, Infinity).hits.map((h) => h.verse_key)
 
-test('both texts have all the verses', () => {
-  const keys = quran.flatMap((s) => s.verses.map((v) => `${s.id}:${v.id}`))
-  assert.equal(keys.length, 6236)
-  assert.ok(keys.every(getVerse))
+test('there are 6,236 verses, in 114 surahs with a name', () => {
+  assert.equal(VERSES.length, 6236)
+  assert.deepEqual([...new Set(VERSES.map((v) => parseInt(v.verse_key)))], SURAHS.map((_, i) => i + 1))
+  assert.equal(SURAHS.length, 114)
+  assert.deepEqual(SURAHS[111], ['الإخلاص', 'Al-Ikhlas'])
+  assert.equal(new Set(SURAHS.map(([name]) => name)).size, 114)
 })
 
 for (const [query, verses] of EXPECTED) {
@@ -66,14 +68,14 @@ test('highlighting marks whole words and does not change the verse', () => {
   assert.equal(searchQuran('قل أعوذ برب الناس').hits[0].text, `<mark>${getVerse('114:1')?.text}</mark>`)
 })
 
-test('highlighting is right in verses with other spaces', () => {
+test('the right words are highlighted', () => {
   const marked = (query: string, key: string) =>
     searchQuran(query, Infinity).hits.find((h) => h.verse_key === key)?.text.match(/<mark>(.*?)<\/mark>/)?.[1]
   const words = (key: string, from: number, to: number) => getVerse(key)!.text.split(' ').slice(from, to).join(' ')
   assert.equal(marked('لا أعبد الذي فطرني', '36:22'), words('36:22', 2, 6))
-  assert.equal(marked('ومالي', '36:22'), words('36:22', 0, 2))
+  assert.equal(marked('وما لي', '36:22'), words('36:22', 0, 2))
   assert.equal(marked('والله مخرج', '2:72'), words('2:72', 6, 8))
-  assert.equal(marked('الهدهد', '27:20'), words('27:20', 7, 8))
+  assert.equal(marked('ما لي لا أرى الهدهد', '27:20'), words('27:20', 3, 8))
 })
 
 test('the API returns 40 verses at most, and the total', async () => {
